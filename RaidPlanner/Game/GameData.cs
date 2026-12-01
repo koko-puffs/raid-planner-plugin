@@ -331,6 +331,46 @@ public sealed class GameData
         Services.Data.GetExcelSheet<TerritoryType>().TryGetRow(territory, out var t)
         && t.TerritoryIntendedUse.RowId == OccultUse;
 
+    private readonly Dictionary<uint, bool> pvp = new();
+
+    /// <summary>
+    /// Is the zone PvP's (0.11.3: never recorded, whatever the settings; <see cref="Pvp"/>): the TerritoryType sheet's
+    /// <c>IsPvpZone</c>, its duty's ContentType 6 (PvP), or one of <see cref="Pvp"/>'s lists. Dalamud's
+    /// <c>IClientState.IsPvP</c> is asked beside it (<c>FightRecorder.PvpHere</c>).
+    /// </summary>
+    public bool IsPvp(uint territory)
+    {
+        if (pvp.TryGetValue(territory, out var known)) return known;
+        var zone = false;
+        uint contentType = 0, content = 0;
+        if (Services.Data.GetExcelSheet<TerritoryType>().TryGetRow(territory, out var t))
+        {
+            zone = t.IsPvpZone;
+            content = t.ContentFinderCondition.RowId;
+            if (content != 0 && t.ContentFinderCondition.ValueNullable is { } cfc) contentType = cfc.ContentType.RowId;
+        }
+        var result = Pvp.Here(false, zone, contentType) || Pvp.IsDuty(territory, content);
+        pvp[territory] = result;
+        return result;
+    }
+
+    /// <summary>
+    /// Tells <see cref="Pvp"/> every PvP territory and duty the game's sheets name (once, as the plugin loads), so a pull an
+    /// older version kept on a map newer than its lists is still known for PvP's when it's read back to be uploaded.
+    /// </summary>
+    public void LearnPvp()
+    {
+        var zones = new List<uint>();
+        foreach (var t in Services.Data.GetExcelSheet<TerritoryType>())
+            if (t.IsPvpZone)
+                zones.Add(t.RowId);
+        var duties = new List<uint>();
+        foreach (var c in Services.Data.GetExcelSheet<ContentFinderCondition>())
+            if (c.ContentType.RowId == Pvp.ContentType)
+                duties.Add(c.RowId);
+        Pvp.Learn(zones, duties);
+    }
+
     /// <summary>A zone's own name, for a fight recorded outside a duty.</summary>
     public string PlaceName(uint territory) =>
         Services.Data.GetExcelSheet<TerritoryType>().TryGetRow(territory, out var t) && t.PlaceName.ValueNullable is { } place

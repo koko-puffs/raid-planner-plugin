@@ -126,7 +126,7 @@ public sealed partial class MainWindow
                 if (SwitchRow(i, "##upload", n, l, config.UploadLogs,
                         "Each pull worth keeping goes whole to your logs on the site as soon as it's kept, in the background, one at a time. Pulls kept while you're offline go when "
                         + "you're back. Every log on the site is public, with your party's names and home worlds, as on FF Logs; you can hide your character there. Off, nothing is "
-                        + "uploaded (you can still send a pull yourself).", off: !Linked, linkFirst: !Linked))
+                        + "uploaded (you can still send a pull yourself). PvP is never recorded or uploaded.", off: !Linked, linkFirst: !Linked))
                     logs.SetOn(!config.UploadLogs);
                 break;
             case SettingId.UploadOlder:

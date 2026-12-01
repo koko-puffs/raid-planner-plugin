@@ -118,6 +118,16 @@ public sealed class Plugin : IDalamudPlugin
                 }
             });
             data = new GameData();
+            // PvP's maps as the game's sheets name them (never recorded, uploaded or sent: Core/Pvp.cs); the lists in Pvp
+            // stand without them.
+            try
+            {
+                data.LearnPvp();
+            }
+            catch (Exception ex)
+            {
+                Services.Log.Warning(ex, "Raid Codex couldn't read PvP's maps from the game's data (its own list is used)");
+            }
             recorder = new FightRecorder(config, data, store, version);
             recorder.Kept += OnKept;
             meter = new CombatMeter(config, data, recorder);

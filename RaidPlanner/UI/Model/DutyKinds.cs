@@ -32,7 +32,7 @@ public enum DutyKind
     /// <summary>No duty: the open world, the cities, and the field operations' zones (Eureka, Bozja, the Occult Crescent).</summary>
     OpenWorld,
 
-    /// <summary>Every other duty: PvP, quest battles, treasure dungeons, the Gold Saucer…</summary>
+    /// <summary>Every other duty: quest battles, treasure dungeons, the Gold Saucer… (PvP is never recorded: <see cref="Core.Pvp"/>.)</summary>
     Other,
 }
 
@@ -86,7 +86,7 @@ public static class DutyKinds
         DutyKind.NormalRaid => "Normal raids and normal trials.",
         DutyKind.Dungeon => "Dungeons, Variant dungeons, deep dungeons and guildhests.",
         DutyKind.OpenWorld => "Outside duties: the open world, the cities, and field operations (Eureka, Bozja, the Occult Crescent).",
-        _ => "Every other duty: PvP, quest battles, treasure dungeons, the Gold Saucer.",
+        _ => "Every other duty: quest battles, treasure dungeons, the Gold Saucer.",
     };
 
     /// <summary>

@@ -8,7 +8,7 @@ namespace RaidPlanner.UI.Model;
 /// trials, Criterion (normal and Savage) and the Chaotic alliance raid; 2 <see cref="Normal"/>: normal raids and trials too;
 /// 3 <see cref="Every"/>: dungeons (Variant too), alliance raids and every other duty too. A duty's level is its
 /// <see cref="DutyKind"/>'s (<see cref="DutyKinds.Of"/>, from the game's data: the ContentType row, the HighEndDuty flag, the
-/// name's "(Savage)", "(Extreme)"…). The Occult Crescent is never recorded, whatever the level (the recorder's own rule).
+/// name's "(Savage)", "(Extreme)"…). PvP and the Occult Crescent are never recorded, whatever the level (the recorder's own rule).
 /// Game-free, so it's tested.
 /// </summary>
 public static class RecordLevels
@@ -23,7 +23,7 @@ public static class RecordLevels
     {
         "Savage, Ultimate, Extreme and Unreal trials, Criterion, and the Chaotic alliance raid.",
         "Normal raids and normal trials too.",
-        "Dungeons, alliance raids and every other duty too (never the Occult Crescent).",
+        "Dungeons, alliance raids and every other duty too (never PvP or the Occult Crescent).",
     };
 
     /// <summary>A saved level as it's used: 1 to 3 (0, not yet set, and anything else read as hard content).</summary>
@@ -34,7 +34,8 @@ public static class RecordLevels
     {
         DutyKind.Ultimate or DutyKind.Savage or DutyKind.Extreme or DutyKind.Criterion => Hard,
         DutyKind.NormalRaid => Normal,
-        // Dungeons, alliance raids, the field operations' zones (open world inside a duty), PvP, quest battles, the rest.
+        // Dungeons, alliance raids, the field operations' zones (open world inside a duty), quest battles, the rest (PvP is
+        // classed here too, but never recorded: Core/Pvp.cs).
         _ => Every,
     };
 

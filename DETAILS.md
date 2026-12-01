@@ -24,7 +24,8 @@ taking in the one before:
 2. **+ Normal**: normal raids and normal trials too.
 3. **+ Dungeons**: dungeons (Variant and deep dungeons, guildhests), alliance raids (Delubrum Reginae
    too), the field operations' open zones (Eureka, Bozja and Zadnor: only here, as with the old _In
-   every duty_ on) and every other duty (PvP, quest battles, treasure dungeons, the Gold Saucer) too.
+   every duty_ on) and every other duty (quest battles, treasure dungeons, the Gold Saucer) too; never PvP
+   (below).
 
 A duty's level is its kind's (`DutyKinds.Of`, the profiles' kinds, from the game's data read by
 `GameData.Facts`: the ContentFinderCondition's ContentType row, its HighEndDuty flag, the alliance
@@ -34,6 +35,14 @@ Criterion are 1, Normal raids 2, the rest 3. It replaced _In every duty_ (before
 Duty Finder duty but dungeons, guildhests, PvP, quest battles, treasure hunts, deep dungeons, Eureka,
 Bozja and the Occult Crescent was recorded: normal raids, alliance raids and Variant dungeons
 included); settings saved with it on are level 3, off level 1 (`RecordLevels.Migrate`).
+**PvP is never recorded** (since 0.11.3, `Core/Pvp.cs`), whatever the settings: Crystalline Conflict, Frontline,
+Rival Wings, the Wolves' Den. Before, _+ Dungeons_ took it in as an "other duty", and a player's matches reached the
+site's public logs. In PvP is Dalamud's `IClientState.IsPvP`, or the zone's TerritoryType row `IsPvpZone`, or its duty's
+ContentType 6 (PvP), or a territory or duty id on `Pvp`'s lists (`GameData.IsPvp`, `FightRecorder.PvpHere`). It's asked
+as a pull would start (`RecordsHere`: none starts; the moments before a pull aren't watched), every frame while one is
+recorded (a pull that finds itself in PvP is let go of at once: _Not kept_, "PvP is never recorded."), and once more as a
+pull is kept (`Keep`, by its duty's ids: a pull held for its "duty complete" too). Home's card says _Not recorded here_ ·
+"PvP is never recorded". A pull an older version kept from PvP is never uploaded nor sent: below.
 **The Occult Crescent is never recorded** (since 0.3.0): South and North Horn, their critical
 engagements and FATEs and the Forked Tower, by the territory's intended use (61,
 `GameData.IsOccultCrescent`), at any level; the meter still works there, and an open plan window still
@@ -742,7 +751,7 @@ checked four times a second on the framework thread. The answers (contract §1):
 | Answer | Then |
 | --- | --- |
 | 200 `ok` (or `duplicate`: there already) | marked sent with its `id`; the next |
-| 400 / 413 / 415 (`recording`, `size`) | marked refused (`marks.json`), never tried again; the next |
+| 400 / 413 / 415 (`recording`, `size`, `pvp`) | marked refused (`marks.json`), never tried again; the next |
 | 401 `token`, 403 `full` | every upload stops (said once in chat; Settings shows why) until linked again, Upload my logs turned on again, or Upload my older pulls |
 | 403 `off` | everything waits half an hour |
 | 429 `rate` (60 sends an hour, shared with `rp_plugin_send`) | waits its `Retry-After` (1 s to 65 min) |
@@ -765,6 +774,14 @@ my logs_ is turned on, so pulls kept before (or while it was off) go only with _
 it to the beginning of time. The site's answer says whether a pull is public now (`public`); the plugin only logs
 it. Your logs are always public on the site, with your party's names and worlds; a player can hide their own
 character there (Settings → Your logs, `SiteLink.LogsSettingsUrl`); Settings → Recording says so and links there.
+
+**PvP is never uploaded or sent** (since 0.11.3): none is recorded (above), and a pull an older version kept from PvP is
+told from its file's `duty` (`Pvp.InRecording`: its territory and duty ids against `Pvp`'s lists and those the game's
+sheets name, read once as the plugin loads, `GameData.LearnPvp`; else its English name) as it's read to go: the upload
+marks it refused ("PvP isn't uploaded: the site doesn't take PvP matches.") without sending it, and _Send_ answers the
+same without calling the site. The site's logs Worker refuses one too (400 `pvp`, since 1 December 2026: a 400 so 0.11.2
+and older mark it refused rather than trying again), and the plugin reads that hint as refused for good
+(`LogUpload.Read`). _Upload my logs_' tooltip says "PvP is never recorded or uploaded."
 
 ## Progress and your roster (`Game/Uploads.cs`, `Core/PullSummary.cs`)
 
@@ -2409,8 +2426,8 @@ raid in a zone of its own (Delubrum Reginae, intended use 52; 26, 29, 38 outside
 Arsenal, Castrum Lacus Litore, Dalriada and the Forked Tower have no zone of their own (they're in the open zones'),
 so they're the open world. Rows checked against the game's ContentType and ContentFinderCondition sheets (xivapi,
 24 November 2026). Normal raids: the rest of 5. Dungeons: 2, guildhests (3), deep dungeons (21). Open world: no duty, and the field operations'
-open zones (the zones of intended use 41, 48, 61). Other duties: the rest (PvP, quest
-battles, treasure dungeons…). Outside a duty-finder zone but bound by a duty (a quest's), it's Other.
+open zones (the zones of intended use 41, 48, 61). Other duties: the rest (quest battles, treasure dungeons…; PvP is
+classed here too, for a profile, but never recorded, and the chip's words leave it out). Outside a duty-finder zone but bound by a duty (a quest's), it's Other.
 
 **The layer** (`ProfileLayer`, tested). The plugin reads the configuration's fields directly everywhere, so a profile
 is laid over it: put in effect (`Activate`), each field it changes is kept aside (`ProfileBackup`: your usual values)
@@ -2665,6 +2682,13 @@ entry).
   on Up, Bottom, Lowest first once and looking as it did.
 
 ## Release notes
+
+### 0.11.3
+
+- **PvP is never recorded, uploaded or sent**, whatever the settings: Crystalline Conflict, Frontline, Rival Wings and
+  the Wolves' Den were taken in by _+ Dungeons_ as other duties, and reached the site's public logs. Now a pull in PvP is
+  never kept (Home says "PvP is never recorded"), and a PvP pull kept by an older version is never uploaded or sent
+  (marked refused). The site refuses PvP uploads too. _Other duties_' words no longer say PvP.
 
 ### 0.11.2
 

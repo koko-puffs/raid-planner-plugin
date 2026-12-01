@@ -83,6 +83,7 @@ public sealed partial class MainWindow
         var duty = recorder.DutyHere;
         if (!config.AutoRecord) return ("Recording is off", duty != null ? $"{duty.Name} · pulls aren't kept" : "Pulls aren't kept until it's on", WellTone.Off);
         if (duty == null) return ("Not in a duty", $"Pulls in {RecordLevels.Words(config.RecordLevel)} are recorded by themselves", WellTone.Quiet);
+        if (recorder.PvpHere) return ("Not recorded here", $"{duty.Name} · PvP is never recorded", WellTone.Quiet);
         if (!recorder.RecordsThisDuty) return ("Not recorded here", RecordLevels.Clamp(config.RecordLevel) == RecordLevels.Every
                 ? $"{duty.Name} · the Occult Crescent is never recorded"
                 : $"{duty.Name} · only {RecordLevels.Words(config.RecordLevel)} is recorded (Settings › Which duties)", WellTone.Quiet);

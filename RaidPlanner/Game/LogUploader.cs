@@ -170,7 +170,10 @@ public sealed class LogUploader : IDisposable
             try
             {
                 var json = await File.ReadAllTextAsync(path, cancel).ConfigureAwait(false);
-                if (LogUpload.Fit(json) is not { } fit)
+                // PvP is never uploaded (0.11.3): a pull an older version kept from PvP is marked refused here, never sent.
+                if (Pvp.InRecording(json))
+                    answer = new UploadAnswer(UploadOutcome.Refused, Why: Pvp.NotUploaded, Hint: "pvp");
+                else if (LogUpload.Fit(json) is not { } fit)
                     answer = new UploadAnswer(UploadOutcome.Refused, Why: "This pull is too big for the site.", Hint: "size");
                 else
                 {

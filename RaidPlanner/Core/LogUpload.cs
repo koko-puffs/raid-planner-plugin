@@ -20,7 +20,7 @@ public enum UploadOutcome
     /// <summary>Stored (or already there: a duplicate): marked sent.</summary>
     Sent,
 
-    /// <summary>This pull is never taken (not a recording, too big): marked so, never tried again.</summary>
+    /// <summary>This pull is never taken (not a recording, too big, PvP): marked so, never tried again.</summary>
     Refused,
 
     /// <summary>The token isn't taken, or the account is full: every upload stops until something changes.</summary>
@@ -159,6 +159,9 @@ public static class LogUpload
                 return new UploadAnswer(UploadOutcome.Wait, Why: said ?? "The site's hourly limit is reached.", Wait: wait ?? TimeSpan.FromMinutes(5), Hint: hint);
             case "busy":
                 return new UploadAnswer(UploadOutcome.Wait, Why: said ?? "The site is busy.", Wait: wait ?? TimeSpan.FromMinutes(1), Hint: hint);
+            // PvP is never logged (0.11.3; the site's Worker since 1 December 2026): refused for good, never tried again.
+            case "pvp":
+                return new UploadAnswer(UploadOutcome.Refused, Why: said ?? Pvp.NotUploaded, Hint: hint);
             case "recording" or "size":
                 return new UploadAnswer(UploadOutcome.Refused, Why: said ?? (hint == "size" ? "This pull is too big for the site." : "The site couldn't read this pull."), Hint: hint);
         }

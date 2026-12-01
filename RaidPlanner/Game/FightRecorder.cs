@@ -416,15 +416,23 @@ public sealed unsafe class FightRecorder : IDisposable
     }
 
     /// <summary>
-    /// Whether a pull here is recorded: in a duty, never in the Occult Crescent (whatever the level), and one of the kinds
-    /// Settings' <i>Which duties</i> takes in (<see cref="UI.Model.RecordLevels"/>, the duty's kind from the game's data:
+    /// Whether a pull here is recorded: in a duty, never in PvP nor the Occult Crescent (whatever the level), and one of the
+    /// kinds Settings' <i>Which duties</i> takes in (<see cref="UI.Model.RecordLevels"/>, the duty's kind from the game's data:
     /// <see cref="GameData.Facts"/>, <see cref="UI.Model.DutyKinds.Of"/>).
     /// </summary>
     private bool RecordsHere()
     {
         var territory = Services.ClientState.TerritoryType;
-        return InDuty && !data.IsOccultCrescent(territory) && UI.Model.RecordLevels.Records(config.RecordLevel, UI.Model.DutyKinds.Of(data.Facts(territory)));
+        return InDuty && !PvpHere && !data.IsOccultCrescent(territory)
+            && UI.Model.RecordLevels.Records(config.RecordLevel, UI.Model.DutyKinds.Of(data.Facts(territory)));
     }
+
+    /// <summary>
+    /// In PvP now (0.11.3: never recorded, uploaded or sent, whatever the settings; <see cref="Pvp"/>): Dalamud says so
+    /// (<c>IClientState.IsPvP</c>, the Wolves' Den too), or the zone is PvP's by the game's data (<see cref="GameData.IsPvp"/>:
+    /// its <c>IsPvpZone</c>, its duty's ContentType). Asked as a pull would start and every frame while one is recorded.
+    /// </summary>
+    public bool PvpHere => Services.ClientState.IsPvP || data.IsPvp(Services.ClientState.TerritoryType);
 
     private void OnUpdate(IFramework framework)
     {
@@ -563,6 +571,13 @@ public sealed unsafe class FightRecorder : IDisposable
             return;
         }
         combat = combat || FightGoesOn();
+        // PvP is never recorded (0.11.3): a pull that finds itself in it (the game saying so only after the pull began) is
+        // let go of at once, never kept.
+        if (!followOnly && PvpHere)
+        {
+            Finish(outcome ?? Outcome.Ended, pvp: true);
+            return;
+        }
 
         var t = Elapsed;
         try
@@ -713,7 +728,7 @@ public sealed unsafe class FightRecorder : IDisposable
         return list;
     }
 
-    private void Finish(Outcome how, bool stopped = false)
+    private void Finish(Outcome how, bool stopped = false, bool pvp = false)
     {
         var b = current;
         var follow = followOnly;
@@ -740,6 +755,12 @@ public sealed unsafe class FightRecorder : IDisposable
         outcome = null;
         // Only followed: let go of, never kept.
         if (follow) return;
+        // In PvP (0.11.3): let go of, never kept, whatever its length.
+        if (pvp)
+        {
+            NotKept = (Pvp.NotRecorded, DateTime.UtcNow);
+            return;
+        }
         // Too short: said at once. Whether any mechanic went off is a pass over every event, asked on
         // the save's worker (Keep), not here: on a long pull it stalled the game as the pull ended.
         if (t < RecordingBuilder.ShortestKept)
@@ -760,6 +781,12 @@ public sealed unsafe class FightRecorder : IDisposable
     /// <summary>A finished pull, written to the store.</summary>
     private void Keep(RecordingBuilder b, double t, Outcome how)
     {
+        // The last word before it's saved (a pull held for its "duty complete" too): never a PvP duty's (0.11.3).
+        if (Pvp.IsDuty(b.Duty.Territory, b.Duty.Content) || data.IsPvp(b.Duty.Territory))
+        {
+            NotKept = (Pvp.NotRecorded, DateTime.UtcNow);
+            return;
+        }
         // Only the game's own recasts are read here (the framework thread's to read); the rest of the
         // pull's finishing (helpers taken out of every frame, casts settled, the mechanics check) is
         // the worker's: on a long pull it took a frame of 50 ms or more and a burst of allocations

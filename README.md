@@ -10,7 +10,7 @@ Record the fights you're in, then make them into plans on
 
 ## What it does
 
-- **Records each pull by itself** in Savage, Ultimate, Extreme and Criterion (normal raids and trials, dungeons and alliance raids too if you pick them), from the pull until the fight ends (a wipe, a
+- **Records each pull by itself** in Savage, Ultimate, Extreme and Criterion (normal raids and trials, dungeons and alliance raids too if you pick them; never PvP), from the pull until the fight ends (a wipe, a
   clear, or combat simply over): the bosses' casts and where they were aimed, where each attack
   landed and whom it hit (which tells a stack from a spread), head markers, tethers, waymarks, the
   arena changing, and where the bosses and (if you like) your party stood; how much each hit did

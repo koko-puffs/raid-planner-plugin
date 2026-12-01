@@ -401,6 +401,8 @@ public static class SiteLink
         CancellationToken cancel = default)
     {
         if (!LooksRight(token)) return new SendResult(null, "That isn't a Raid Codex token. Link again in Settings.", true);
+        // PvP is never sent (0.11.3): a pull an older version kept from PvP stays here.
+        if (Pvp.InRecording(recordingJson)) return new SendResult(null, Pvp.NotUploaded);
         if (Fit(recordingJson) is not { } fit)
             return new SendResult(null, "This pull is too big to send. Save it as a file instead, and import it on the site.");
         string body;
