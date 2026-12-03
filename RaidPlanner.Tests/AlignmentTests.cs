@@ -190,7 +190,8 @@ public class AlignmentTests
     {
         var b = new RecordingBuilder(new DutyInfo("Alignment Arena (Savage)", 1, 99998), 12, new DateTimeOffset(2026, 11, 10, 21, 0, 0, TimeSpan.Zero), true,
             "0.4.0", id => Actions.TryGetValue(id, out var a) ? a : null, id => Statuses.TryGetValue(id, out var s) ? s : null, Kinds, Item);
-        var parser = new CombatParser(id => Actions.TryGetValue(id, out var a) ? a.Category : 0, IsShield, IsDot, id => Actions.TryGetValue(id, out var a) && a.Area);
+        var parser = new CombatParser(id => Actions.TryGetValue(id, out var a) ? a.Category : 0, IsShield, IsDot, id => Actions.TryGetValue(id, out var a) && a.Area,
+            id => IsDot(id) ? Statuses[id].Name : null);
         var session = new MeterSession(id => Actions.TryGetValue(id, out var a) ? a.Name : $"Action {id}",
             id => Statuses.TryGetValue(id, out var s) ? s.Name : $"Status {id}", id => Item(id)?.Name ?? $"Item {id}", Kinds);
         // The game's clock for the parser and the meter is the session's; the pull began 100 s into it (Clock).
@@ -206,7 +207,7 @@ public class AlignmentTests
         b.SetSelf(Entity(Blm));
         // Their gear (since 0.5.0), as the sample's.
         b.SetGear(RecordingTests.SampleGear);
-        parser.SetParty(party.Select(p => (uint)p.Key).ToArray());
+        parser.SetParty(party.Select(p => (uint)p.Key).ToArray(), party.Where(p => p.Role == 1).Select(p => (uint)p.Key).ToArray());
         session.Place(1, 99998, "Alignment Arena (Savage)");
 
         // Before the pull (since 0.4.0), as the recorder keeps it out of combat: the countdown (10 s) and the party's uses
@@ -418,8 +419,10 @@ public class AlignmentTests
         foreach (var t in new[] { 7.5, 13.5 }) Tick(t, BossId, 1871, false, 2_600, Entity(Whm));
         // The BLM's High Thunder ticks after their last Fire IV (34.9): their active time runs to it.
         Tick(36.5, BossId, 3871, false, 4_100, Entity(Blm));
-        // Ticks the game named no one for: shared between the party's DoTs on the target then.
+        // Ticks the game named no one for: split between the party's DoTs on the target then, by their weights.
         Tick(9.05, BossId, 0, false, 10_003, 0);
+        // The game's one tick for every DoT on the boss, naming the PLD, who has none on it: split the same way.
+        Tick(15.05, BossId, 0, false, 12_000, Entity(Pld));
         Tick(12.05, BossId, 0, false, 8_000, 0);
         Tick(13.55, BossId, 1201, false, 3_333, 0);
         Tick(20.55, AddId, 0, false, 5_000, 0);
@@ -624,10 +627,16 @@ public class AlignmentTests
         Assert.Contains(hits, h => h[1] == 600 && h[2] == Bit(Pld));
         // The BRD's and the WHM's deaths count; the NIN's (80.2) and the enrage's (84.2–84.6) are the wipe.
         Assert.Equal(new[] { 0, 1, 0, 0, 0, 1, 0, 0 }, slots.Select(x => x["deaths"]!.GetValue<int>()));
-        // Ticks that named no one: 10,003 shared by BLM, WHM, SCH and BRD (the remainder the first's),
-        // 8,000 the same, 3,333 named Stormbite (the BRD's), 6,001 by WHM and BRD once SCH's and BLM's
-        // were off; none for the add's.
-        var sch = 9_000L * Enumerable.Range(0, 34).Count(k => 1 + k * 2.5 < 84 && (1 + k * 2.5 < 40 || 1 + k * 2.5 >= 52)) + 3 * 2_800 + 2_500 + 2_000;
+        // Ticks split between the DoTs on the boss by their potencies (High Thunder 60, Dia 85, Biolysis 85, Caustic Bite 20,
+        // Stormbite 25: 27,500 a hundredth), rounded down, the remainder the first's (the BLM's): 10,003 and 8,000 that named no
+        // one, 12,000 naming the PLD (no DoT of theirs on it); 3,333 named Stormbite (the BRD's); 6,001 by WHM and BRD once
+        // SCH's and BLM's were off; none for the add's.
+        var sch = 9_000L * Enumerable.Range(0, 34).Count(k => 1 + k * 2.5 < 84 && (1 + k * 2.5 < 40 || 1 + k * 2.5 >= 52)) + 3 * 2_800
+            + 10_003 * 85 / 275 + 8_000 * 85 / 275 + 12_000 * 85 / 275;
+        // The PLD's damage is their own hits' (and the limit break's not), none of the tick that named them.
+        var party = r.Party.Select(p => p.Id).ToHashSet();
+        Assert.Equal(r.Combat!.Fx.Where(f => f.Origin == Pld && (f.Kind & 7) == (int)FxKind.Damage && (f.Kind & (int)FxFlags.LimitBreak) == 0 && !party.Contains(f.Recipient)).Sum(f => f.Amount),
+            slot(Pld)["dmg"]!.GetValue<long>());
         Assert.Equal(sch, slot(Sch)["dmg"]!.GetValue<long>());
         // Active time runs from the first damage to the last, ticks too: the BLM's last is High Thunder's at 36.5.
         Assert.Equal(36.5 - 2.4, slot(Blm)["active"]!.GetValue<double>(), 1);

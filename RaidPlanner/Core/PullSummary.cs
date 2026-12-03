@@ -29,8 +29,9 @@ public static class PullSummary
     /// as <paramref name="phase"/>); by default worked out again from the recording's events, which can miss some
     /// when a very long pull reached the events' cap.
     /// </param>
+    /// <param name="dotName">A DoT's English name, for its weight in a shared tick (<see cref="Meter.CombatLists.DotWeight"/>); by default its name in the recording.</param>
     public static JsonObject Build(Recording r, int phase, Func<uint, int>? failKind = null, Func<uint, bool>? isDot = null,
-        IReadOnlyList<double>? phaseStarts = null)
+        IReadOnlyList<double>? phaseStarts = null, Func<uint, string?>? dotName = null)
     {
         var party = r.Party.GroupBy(p => p.Id).ToDictionary(g => g.Key, g => g.First());
         var deaths = new JsonArray();
@@ -68,7 +69,7 @@ public static class PullSummary
             ["phases"] = new JsonArray((phaseStarts is { Count: > 0 } ? phaseStarts : PullStats.PhaseStarts(r))
                 .Take(MaxPhases)
                 .Select(t => (JsonNode)(int)Math.Round(double.IsFinite(t) ? Math.Max(0, t) : 0, MidpointRounding.AwayFromZero)).ToArray()),
-            ["stats"] = PullStats.Stats(r, failKind, isDot, phaseStarts),
+            ["stats"] = PullStats.Stats(r, failKind, isDot, phaseStarts, dotName),
         };
         // Since the dungeons round, as in the file (each left out when not known): the visit to the duty, and the pull's main enemy.
         if (r.Run is { } run)

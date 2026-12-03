@@ -20,10 +20,13 @@ namespace RaidPlanner.Core.Meter;
 ///   a barrier (a shield status) is never healing either. A heal's HP before (its overheal's measure) is the HP read
 ///   for the message with the earlier heals in it on the same one added (since 0.9.0: an area attack's lifesteal).
 /// - Damage between party members, and anything between two others, isn't kept.
-/// - A tick is credited to the party member the game names (a pet's owner); a damage tick on an enemy
-///   that names no one is shared out between the party members with one of the jobs' DoTs on the target
-///   then (the tick's own status when it names one), a whole share each and the remainder to the first
-///   in the party list, and marked estimated; with nobody to share it, it's nobody's. Which DoTs are on
+/// - The game sends one damage tick every 3 s for all the DoTs on an enemy together, with no status and one
+///   source, often someone with no DoT on it (cactbot's LogGuide, line 24): it's split between the party's
+///   DoTs on the target then (ground ones left out: they tick on their own), each by its weight (its potency,
+///   a tank's less: <see cref="CombatLists.DotWeight"/>), the remainder to the first in the party list, and
+///   marked estimated; with none known on it, it's the one it names (a pet's owner), else nobody's. A tick
+///   that names its status (a ground DoT's) is the one it names, or, naming no one, split between those
+///   with that status on it. A HoT's tick is the one it names. Which DoTs are on
 ///   whom is what the game's status lists say, read by the game side (<see cref="BeginStatuses"/> …
 ///   <see cref="EndStatuses"/>; every frame of a pull, in the same reads the recording's <c>combat.st</c>
 ///   rows are made from, so the meter, the summary and the site share a tick alike; four times a second
@@ -54,6 +57,7 @@ public sealed class CombatParser
     private readonly Func<uint, int> category;
     private readonly Func<uint, bool> isShield;
     private readonly Func<uint, bool> isDot;
+    private readonly Func<uint, string?> dotName;
     private readonly Func<uint, bool> isArea;
     private readonly List<ICombatSink> sinks = new();
 
@@ -65,6 +69,11 @@ public sealed class CombatParser
     public const byte ItemType = 2;
     private readonly uint[] party = new uint[MostParty];
     private int partyCount;
+    private readonly uint[] tanks = new uint[MostParty];
+    private int tankCount;
+    private readonly long[] splitWeights = new long[MostParty];
+    private readonly long[] splitAmounts = new long[MostParty];
+    private readonly (uint Member, uint Status)[] splitBy = new (uint, uint)[MostParty];
 
     /// <summary>Statuses the party put on anyone with an action: (on, status, party member) → the action and when.</summary>
     private readonly Dictionary<(uint On, uint Status, uint Member), (uint Action, double At)> applied = new();
@@ -77,7 +86,6 @@ public sealed class CombatParser
     /// <summary>The most statuses remembered: past it (more than a minute's worth can't be pruned yet) they're forgotten, so memory stays bounded.</summary>
     private const int MostApplied = 4096;
     private readonly TickShare[] shares = new TickShare[MostParty];
-    private readonly uint[] sharers = new uint[MostParty];
 
     // The party's DoTs on enemies as the game's status lists show them, by (on, status, party member)
     // with when each was first seen and last seen; those seen this frame, and whose lists were read this frame.
@@ -90,10 +98,13 @@ public sealed class CombatParser
     /// <param name="isShield">Is a status a barrier (<see cref="CombatLists.ShieldNames"/>)?</param>
     /// <param name="isDot">Is a status one of the jobs' DoTs (<see cref="CombatLists.DotNames"/>)?</param>
     /// <param name="isArea">Is an action placed on the ground (the Action sheet's TargetArea: Sacred Soil, Asylum…)?</param>
-    public CombatParser(Func<uint, int>? category = null, Func<uint, bool>? isShield = null, Func<uint, bool>? isDot = null, Func<uint, bool>? isArea = null)
+    /// <param name="dotName">A DoT's English name (<see cref="CombatLists.DotNames"/>), for its weight in a shared tick (<see cref="CombatLists.DotWeight"/>).</param>
+    public CombatParser(Func<uint, int>? category = null, Func<uint, bool>? isShield = null, Func<uint, bool>? isDot = null, Func<uint, bool>? isArea = null,
+        Func<uint, string?>? dotName = null)
     {
         this.category = category ?? (_ => 0);
         this.isShield = isShield ?? (_ => false);
+        this.dotName = dotName ?? (_ => null);
         this.isDot = isDot ?? (_ => false);
         this.isArea = isArea ?? (_ => false);
     }
@@ -118,13 +129,22 @@ public sealed class CombatParser
     public void Remove(ICombatSink sink) => sinks.Remove(sink);
 
     /// <summary>The party now, by the game's entity ids (just you when you're alone). Cheap to call every frame.</summary>
-    public void SetParty(ReadOnlySpan<uint> ids)
+    public void SetParty(ReadOnlySpan<uint> ids) => SetParty(ids, ReadOnlySpan<uint>.Empty);
+
+    /// <summary>The party by entity ids, and which of them are tanks (a tank's DoT weighs less in a shared tick: <see cref="CombatLists.TankDotShare"/>).</summary>
+    public void SetParty(ReadOnlySpan<uint> ids, ReadOnlySpan<uint> tankIds)
     {
         partyCount = 0;
         foreach (var id in ids)
             if (id != 0 && partyCount < MostParty)
                 party[partyCount++] = id;
+        tankCount = 0;
+        foreach (var id in tankIds)
+            if (id != 0 && tankCount < MostParty)
+                tanks[tankCount++] = id;
     }
+
+    private bool IsTank(uint id) => Array.IndexOf(tanks, id, 0, tankCount) >= 0;
 
     public bool IsParty(uint id) => PartyIndex(id) >= 0;
 
@@ -460,18 +480,17 @@ public sealed class CombatParser
         var member = MemberOf(source, sourceOwner);
         var e = new TickEvent(t, target, member != 0 ? member : source, status, amount, heal, hp, max, targetParty, member != 0);
         var n = 0;
-        if (member != 0)
+        // The game's one damage tick for all the DoTs on an enemy (no status, whoever it names, often someone with no DoT on
+        // it) is split between the party's DoTs on it now; one naming its status (a ground DoT's, Wildfire's) is the one it
+        // names, or, naming no one, split between those with that status on it. None on it: the one it names, else nobody's.
+        // One naming another player (outside the party: an open-world mob) is never the party's.
+        if (!heal && !targetParty && (member != 0 || source == 0) && (status == 0 || member == 0))
+            n = Share(t, target, status, amount, member);
+        if (n == 0 && member != 0 && (heal || !targetParty))
         {
             // A party member's DoT on an enemy, or their HoT on anyone (a damage tick on the party from the party isn't kept).
-            if (heal || !targetParty)
-            {
-                var (s, action) = status != 0 ? (status, ActionFor(target, status, member)) : LatestDot(target, member, t);
-                shares[n++] = new TickShare(member, amount, s, action, false);
-            }
-        }
-        else if (!heal && !targetParty && source == 0)
-        {
-            n = Share(t, target, status, amount);
+            var (s, action) = status != 0 ? (status, ActionFor(target, status, member)) : LatestDot(target, member, t);
+            shares[n++] = new TickShare(member, amount, s, action, false);
         }
         foreach (var sink in sinks) sink.Tick(e, shares.AsSpan(0, n));
     }
@@ -502,35 +521,39 @@ public sealed class CombatParser
     }
 
     /// <summary>
-    /// A damage tick on an enemy that named no one, shared out between the party members with one of the
-    /// jobs' DoTs on it now (the tick's status when it names one), as the game's lists say: a whole share
-    /// each, the remainder to the first in the party list (the recording's lowest party id), so the
-    /// shares add up to the tick. None (nobody's) when no one has.
+    /// A damage tick on an enemy split between the party's DoTs on it now (<paramref name="status"/> 0: all but the ground
+    /// ones; else those with that status), as the game's lists say, by their members' place in the party list and their
+    /// statuses, each by its weight (<see cref="CombatLists.DotWeight"/>), the remainder the first's, so the shares add up to
+    /// the tick (<see cref="CombatLists.Split"/>; the summary's and the site's rule). Marked estimated unless it's all the
+    /// one the game named. None (nobody's) when no one has one on it.
     /// </summary>
-    private int Share(double t, uint target, uint status, long amount)
+    private int Share(double t, uint target, uint status, long amount, uint named)
     {
         var count = 0;
         foreach (var key in dots.Keys)
         {
-            if (key.On != target || (status != 0 && key.Status != status) || !IsParty(key.Member)) continue;
-            if (Array.IndexOf(sharers, key.Member, 0, count) >= 0 || count >= sharers.Length) continue;
-            sharers[count++] = key.Member;
+            if (key.On != target || !IsParty(key.Member) || count >= splitBy.Length) continue;
+            if (status != 0 ? key.Status != status : CombatLists.IsGroundDot(dotName(key.Status))) continue;
+            splitBy[count++] = (key.Member, key.Status);
         }
         if (count == 0) return 0;
-        // In the party list's order (a few at most: an insertion sort, nothing allocated).
+        // In the party list's order, then by status (a few at most: an insertion sort, nothing allocated).
         for (var i = 1; i < count; i++)
         {
-            var m = sharers[i];
-            var at = PartyIndex(m);
+            var m = splitBy[i];
+            var at = PartyIndex(m.Member);
             var j = i - 1;
-            for (; j >= 0 && PartyIndex(sharers[j]) > at; j--) sharers[j + 1] = sharers[j];
-            sharers[j + 1] = m;
+            for (; j >= 0 && (PartyIndex(splitBy[j].Member) > at || (PartyIndex(splitBy[j].Member) == at && splitBy[j].Status > m.Status)); j--)
+                splitBy[j + 1] = splitBy[j];
+            splitBy[j + 1] = m;
         }
-        var each = amount / count;
+        for (var i = 0; i < count; i++) splitWeights[i] = CombatLists.DotWeight(dotName(splitBy[i].Status), IsTank(splitBy[i].Member));
+        CombatLists.Split(amount, splitWeights.AsSpan(0, count), splitAmounts.AsSpan(0, count));
+        var estimated = count > 1 || splitBy[0].Member != named;
         for (var i = 0; i < count; i++)
         {
-            var (s, action) = status != 0 ? (status, ActionFor(target, status, sharers[i])) : LatestDot(target, sharers[i], t);
-            shares[i] = new TickShare(sharers[i], i == 0 ? amount - each * (count - 1) : each, s, action, true);
+            var (m, s) = splitBy[i];
+            shares[i] = new TickShare(m, splitAmounts[i], s, ActionFor(target, s, m), estimated);
         }
         return count;
     }

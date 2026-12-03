@@ -50,6 +50,63 @@ public static class CombatLists
         "Thunder III", "Thunder IV", "Thunder II", "Thunder", "Salted Earth", "Doton", "Slipstream",
     };
 
+    /// <summary>
+    /// What one tick of each of the jobs' DoTs is worth, by its English name: the Dawntrail 7.x tooltips' potency a tick
+    /// (xivapi's ActionTransient, read 3 December 2026; the site's <c>model/combatLists.ts</c> <c>DOT_POTENCY</c>, the same
+    /// numbers). The game sends one damage tick every 3 s for all the DoTs on an enemy together, naming no status and one
+    /// source, often someone whose DoT isn't on it at all (cactbot's LogGuide, line 24: "an aggregated tick for every DoT …
+    /// from all sources"): it's split between the party's DoTs on the enemy by these (<see cref="DotWeight"/>, <see cref="Split"/>).
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, int> DotPotency = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Dia"] = 85, ["Aero II"] = 50, ["Aero"] = 30,
+        ["Eukrasian Dosis III"] = 90, ["Eukrasian Dosis II"] = 60, ["Eukrasian Dosis"] = 40, ["Eukrasian Dyskrasia"] = 40,
+        ["Combust III"] = 70, ["Combust II"] = 60, ["Combust"] = 50,
+        ["Biolysis"] = 85, ["Bio II"] = 40, ["Bio"] = 20, ["Baneful Impaction"] = 140,
+        ["Caustic Bite"] = 20, ["Stormbite"] = 25, ["Venomous Bite"] = 15, ["Windbite"] = 20,
+        ["Sonic Break"] = 120, ["Bow Shock"] = 60, ["Circle of Scorn"] = 30,
+        ["Chaotic Spring"] = 45, ["Chaos Thrust"] = 40, ["Higanbana"] = 50, ["Bioblaster"] = 50,
+        ["High Thunder"] = 60, ["High Thunder II"] = 40, ["Thunder III"] = 50, ["Thunder IV"] = 35, ["Thunder II"] = 30, ["Thunder"] = 45,
+    };
+
+    /// <summary>A DoT <see cref="DotPotency"/> doesn't know (Goring Blade's and Demolish's old ones, a later patch's) weighs this.</summary>
+    public const int DotPotencyUnknown = 50;
+
+    /// <summary>Ground DoTs: their ticks come on their own, naming their status (cactbot's LogGuide), so they're never in the shared tick.</summary>
+    public static readonly IReadOnlySet<string> GroundDotNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Salted Earth", "Doton", "Slipstream" };
+
+    /// <summary>
+    /// A tank's DoT weighs this share of another's (percent): a tank's damage for a potency is about two thirds of anyone
+    /// else's at level 100 (less attack power for their strength, no damage trait; in a Dawntrail pull the tanks' fillers did
+    /// 80 and 84 a potency, the healers' and a bard's 125 to 130).
+    /// </summary>
+    public const int TankDotShare = 65;
+
+    /// <summary>Is a DoT, by its English name, a ground one (<see cref="GroundDotNames"/>)?</summary>
+    public static bool IsGroundDot(string? name) => name != null && GroundDotNames.Contains(name.Trim());
+
+    /// <summary>A DoT's weight in a shared tick, by its English name: its potency, a tank's at <see cref="TankDotShare"/>% (whole numbers).</summary>
+    public static long DotWeight(string? name, bool tank) =>
+        (name != null && DotPotency.TryGetValue(name.Trim(), out var p) ? p : DotPotencyUnknown) * (tank ? TankDotShare : 100L);
+
+    /// <summary>
+    /// A tick's amount split by weights (as the site's <c>dotShares</c>): each its whole share of the amount, rounded
+    /// down, the remainder the first's, so the shares add up to the tick.
+    /// </summary>
+    public static void Split(long amount, ReadOnlySpan<long> weights, Span<long> into)
+    {
+        long all = 0;
+        foreach (var w in weights) all += w;
+        if (weights.Length == 0 || all <= 0) return;
+        long given = 0;
+        for (var i = 0; i < weights.Length; i++)
+        {
+            into[i] = amount * weights[i] / all;
+            given += into[i];
+        }
+        into[0] += amount - given;
+    }
+
     /// <summary>A status that's no mechanic-failure debuff.</summary>
     public const int NotAFail = 0;
 

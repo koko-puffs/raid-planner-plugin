@@ -74,6 +74,7 @@ public sealed unsafe class FightRecorder : IDisposable
     private readonly Dictionary<int, (uint Action, double Start)> partyCasting = new();
     private readonly RecordingSink sink;
     private readonly uint[] partyBuffer = new uint[24];
+    private readonly uint[] tankBuffer = new uint[24];
     private double nextParty;
     private readonly GameHooks hooks;
     private RecordingBuilder? current;
@@ -187,7 +188,7 @@ public sealed unsafe class FightRecorder : IDisposable
         this.store = store;
         this.version = version;
         session.Start();
-        Combat = new CombatParser(data.ActionCategory, data.IsShield, data.IsDot, data.IsArea);
+        Combat = new CombatParser(data.ActionCategory, data.IsShield, data.IsDot, data.IsArea, data.DotName);
         sink = new RecordingSink(() => Current, () => pullStart);
         Diagnostics = new DiagnosticsLog(store.Folder) { Context = DiagnosticsContext };
         PartyMembers.Diagnostics = Diagnostics;
@@ -538,8 +539,17 @@ public sealed unsafe class FightRecorder : IDisposable
     {
         nextParty = Now + 0.25;
         var n = PartyMembers.Ids(partyBuffer);
-        if (n == 0 && Services.Objects.LocalPlayer is { } me) partyBuffer[n++] = me.EntityId;
-        Combat.SetParty(partyBuffer.AsSpan(0, n));
+        // The tanks among them: a tank's DoT weighs less in the game's shared tick (CombatLists.TankDotShare).
+        var tanks = 0;
+        foreach (var m in PartyMembers.Read())
+            if (tanks < tankBuffer.Length && Array.IndexOf(partyBuffer, m.EntityId, 0, n) >= 0 && data.Job(m.ClassJob).Role == 1)
+                tankBuffer[tanks++] = m.EntityId;
+        if (n == 0 && Services.Objects.LocalPlayer is { } me)
+        {
+            partyBuffer[n++] = me.EntityId;
+            if (data.Job(me.ClassJob.RowId).Role == 1) tankBuffer[tanks++] = me.EntityId;
+        }
+        Combat.SetParty(partyBuffer.AsSpan(0, n), tankBuffer.AsSpan(0, tanks));
     }
 
     private void Tick()
@@ -817,7 +827,8 @@ public sealed unsafe class FightRecorder : IDisposable
                 string? summary = null;
                 try
                 {
-                    summary = PullSummary.Build(recording, phase, id => fails.TryGetValue(id, out var kind) ? kind : CombatLists.NotAFail, dots.Contains, starts)
+                    summary = PullSummary.Build(recording, phase, id => fails.TryGetValue(id, out var kind) ? kind : CombatLists.NotAFail, dots.ContainsKey, starts,
+                        id => dots.TryGetValue(id, out var name) ? name : null)
                         .ToJsonString();
                 }
                 catch (Exception ex)

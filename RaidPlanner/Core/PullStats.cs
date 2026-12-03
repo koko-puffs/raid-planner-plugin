@@ -208,8 +208,9 @@ public static class PullStats
     /// <summary>
     /// The party's numbers for the pull, as the meter adds them up: each member's damage (their pets'
     /// and their DoTs' included; the limit break apart), healing that landed and overheal, damage
-    /// taken (enemy hits and bleeds), crits and direct hits, and active time. A tick the game sent
-    /// without saying whose is shared between the party's DoTs on the target then (<paramref name="isDot"/>).
+    /// taken (enemy hits and bleeds), crits and direct hits, and active time. The game's one damage tick for all the DoTs
+    /// on an enemy (no status, whoever it names) is split between the party's DoTs on it then (<paramref name="isDot"/>) by
+    /// their weights (<see cref="CombatLists.DotWeight"/>, <see cref="CombatLists.Split"/>), as the site's numbers split it.
     /// </summary>
     public static Tally Totals(Recording r, Func<uint, bool>? isDot = null) => Totals(r, isDot, out _);
 
@@ -227,7 +228,8 @@ public static class PullStats
     /// each share of damage credited to a member (party id, time, amount; the limit break's not): what the summary's
     /// damage by phase (<c>ph</c>) is made of, so it adds up to the same totals.
     /// </summary>
-    public static Tally Totals(Recording r, Func<uint, bool>? isDot, out (double First, double Last) fought, Action<int, double, long>? onDamage)
+    public static Tally Totals(Recording r, Func<uint, bool>? isDot, out (double First, double Last) fought, Action<int, double, long>? onDamage,
+        Func<uint, string?>? dotName = null)
     {
         var tally = new Tally();
         void Dealt(int member, double t, uint action, long amount, FxFlags flags, bool tick = false, uint status = 0, bool estimated = false)
@@ -242,6 +244,7 @@ public static class PullStats
             if (double.IsNaN(last) || t > last) last = t;
         }
         var party = r.Party.Select(p => p.Id).ToHashSet();
+        var tanks = r.Party.Where(p => p.Role == "tank").Select(p => p.Id).ToHashSet();
         var maxHp = r.Party.GroupBy(p => p.Id).ToDictionary(g => g.Key, g => g.First().MaxHp);
         var hpAt = PartyHp(r);
         if (r.Combat is { } c)
@@ -271,6 +274,27 @@ public static class PullStats
             var dots = new Dictionary<int, Dictionary<(uint Status, int Source), double>>();
             var st = c.Statuses.Where(s => isDot != null && isDot(s.Status) && !party.Contains(s.On)).OrderBy(s => s.T).ToList();
             var next = 0;
+            // A tick split between the party's DoTs on `on` (`status` 0: all but the ground ones; else those with that
+            // status), by their sources' and statuses' numbers, each by its weight (CombatLists.DotWeight): how many.
+            var splitBy = new List<(int Source, uint Status)>();
+            var splitWeights = new List<long>();
+            var splitAmounts = new long[64];
+            string? NameOf(uint status) => dotName?.Invoke(status) ?? (r.Statuses.TryGetValue(status, out var info) ? info.Name : null);
+            int SplitTick(int on, uint status, long amount)
+            {
+                splitBy.Clear();
+                splitWeights.Clear();
+                if (!dots.TryGetValue(on, out var have)) return 0;
+                foreach (var k in have.Keys.Where(k => party.Contains(k.Source)).OrderBy(k => k.Source).ThenBy(k => k.Status))
+                {
+                    if (status != 0 ? k.Status != status : CombatLists.IsGroundDot(NameOf(k.Status))) continue;
+                    if (splitBy.Count >= splitAmounts.Length) break;
+                    splitBy.Add((k.Source, k.Status));
+                    splitWeights.Add(CombatLists.DotWeight(NameOf(k.Status), tanks.Contains(k.Source)));
+                }
+                CombatLists.Split(amount, splitWeights.ToArray(), splitAmounts);
+                return splitBy.Count;
+            }
             foreach (var tick in c.Ticks.OrderBy(x => x.T))
             {
                 for (; next < st.Count && st[next].T <= tick.T; next++)
@@ -298,20 +322,21 @@ public static class PullStats
                     continue;
                 }
                 if (tick.Heal) continue;
-                if (party.Contains(tick.Source))
+                // The game's one tick for all the DoTs on an enemy (no status; whoever it names) is split between the party's
+                // DoTs on it then by their weights; one naming its status (a ground DoT's, Wildfire's) is the one it names, or,
+                // naming no one, split between those with that status on it. None known: the one it names, else nobody's.
+                var named = party.Contains(tick.Source);
+                var n = tick.Status == 0 || !named ? SplitTick(tick.On, tick.Status, tick.Amount) : 0;
+                if (n > 0)
                 {
-                    Dealt(tick.Source, tick.T, 0, tick.Amount, FxFlags.None, true, tick.Status);
+                    var estimated = n > 1 || splitBy[0].Source != tick.Source;
+                    for (var i = 0; i < n; i++)
+                        Dealt(splitBy[i].Source, tick.T, 0, splitAmounts[i], FxFlags.None, true, splitBy[i].Status, estimated);
                     Fought(tick.T, true);
                 }
-                else if (tick.Source == 0 && dots.TryGetValue(tick.On, out var on))
+                else if (named)
                 {
-                    // Each party member with one of the jobs' DoTs on it (the tick's status when it names one), in
-                    // the party's order: a whole share each, the remainder the first's (the meter's CombatParser.Share).
-                    var sharers = on.Keys.Where(k => tick.Status == 0 || k.Status == tick.Status).Select(k => k.Source).Distinct().OrderBy(x => x).ToList();
-                    if (sharers.Count == 0) continue;
-                    var each = tick.Amount / sharers.Count;
-                    for (var i = 0; i < sharers.Count; i++)
-                        Dealt(sharers[i], tick.T, 0, i == 0 ? tick.Amount - each * (sharers.Count - 1) : each, FxFlags.None, true, tick.Status, true);
+                    Dealt(tick.Source, tick.T, 0, tick.Amount, FxFlags.None, true, tick.Status);
                     Fought(tick.T, true);
                 }
             }
@@ -382,7 +407,8 @@ public static class PullStats
     /// </summary>
     /// <param name="failKind">A status's kind (<see cref="CombatLists.FailKind"/>); by default from its name in the recording.</param>
     /// <param name="phaseStarts">When each phase began (the summary's <c>phases</c>), for <c>ph</c>; by default <see cref="PhaseStarts"/>.</param>
-    public static JsonObject Stats(Recording r, Func<uint, int>? failKind = null, Func<uint, bool>? isDot = null, IReadOnlyList<double>? phaseStarts = null)
+    public static JsonObject Stats(Recording r, Func<uint, int>? failKind = null, Func<uint, bool>? isDot = null, IReadOnlyList<double>? phaseStarts = null,
+        Func<uint, string?>? dotName = null)
     {
         failKind ??= id => r.Statuses.TryGetValue(id, out var s) ? CombatLists.FailKind(s.Name) : CombatLists.NotAFail;
         var slots = r.Party.Take(MaxSlots).ToList();
@@ -397,7 +423,7 @@ public static class PullStats
             while (i > 0 && starts[i] > t) i--;
             byPhase[i, b] += amount;
         }
-        var tally = Totals(r, isDot, out var fought, InPhase);
+        var tally = Totals(r, isDot, out var fought, InPhase, dotName);
         var length = Length(r, fought);
         var wipe = WipeDeaths(r);
 

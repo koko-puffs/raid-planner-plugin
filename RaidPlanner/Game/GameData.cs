@@ -114,7 +114,7 @@ public sealed class GameData
     /// <summary>A status's name for the meter ("Status 1234" for one the sheet doesn't name).</summary>
     public string StatusName(uint id) => Status(id) is { Name.Length: > 0 } st ? st.Name : $"Status {id}";
 
-    private readonly Lazy<(Dictionary<uint, int> Fails, HashSet<uint> Dots, HashSet<uint> Shields)> lists = new(ReadLists);
+    private readonly Lazy<(Dictionary<uint, int> Fails, Dictionary<uint, string> Dots, HashSet<uint> Shields)> lists = new(ReadLists);
 
     private readonly Lazy<Named> named = new(ReadNamed);
 
@@ -206,10 +206,10 @@ public sealed class GameData
     /// (read in English whatever the client's language; <see cref="CombatLists"/>): every damage down
     /// and vulnerability up (by kind), the jobs' DoTs, the barriers. Made once, then only read.
     /// </summary>
-    private static (Dictionary<uint, int>, HashSet<uint>, HashSet<uint>) ReadLists()
+    private static (Dictionary<uint, int>, Dictionary<uint, string>, HashSet<uint>) ReadLists()
     {
         var fails = new Dictionary<uint, int>();
-        var dots = new HashSet<uint>();
+        var dots = new Dictionary<uint, string>();
         var shields = new HashSet<uint>();
         var dotNames = new HashSet<string>(CombatLists.DotNames, StringComparer.OrdinalIgnoreCase);
         var shieldNames = new HashSet<string>(CombatLists.ShieldNames, StringComparer.OrdinalIgnoreCase);
@@ -222,7 +222,7 @@ public sealed class GameData
                 var fail = CombatLists.FailKind(name);
                 if (fail != CombatLists.NotAFail) fails[row.RowId] = fail;
                 // Every row with the name: only the party's statuses are ever asked about, so another of the same name does no harm.
-                if (dotNames.Contains(name)) dots.Add(row.RowId);
+                if (dotNames.Contains(name)) dots[row.RowId] = name;
                 if (shieldNames.Contains(name)) shields.Add(row.RowId);
             }
         }
@@ -236,13 +236,17 @@ public sealed class GameData
     /// <summary>Each damage down's and vulnerability up's kind (<see cref="CombatLists.FailDamageDown"/>, <see cref="CombatLists.FailVulnerability"/>), by status id.</summary>
     public IReadOnlyDictionary<uint, int> FailKinds => lists.Value.Fails;
 
-    public IReadOnlySet<uint> DotIds => lists.Value.Dots;
+    /// <summary>The jobs' DoTs (<see cref="CombatLists.DotNames"/>) by status id, each with its English name (its weight in a shared tick: <see cref="CombatLists.DotWeight"/>).</summary>
+    public IReadOnlyDictionary<uint, string> DotIds => lists.Value.Dots;
+
+    /// <summary>A DoT's English name (<see cref="CombatLists.DotNames"/>), null for a status that isn't one.</summary>
+    public string? DotName(uint status) => lists.Value.Dots.TryGetValue(status, out var name) ? name : null;
 
     public IReadOnlySet<uint> ShieldIds => lists.Value.Shields;
 
     public int FailKind(uint status) => lists.Value.Fails.TryGetValue(status, out var k) ? k : CombatLists.NotAFail;
 
-    public bool IsDot(uint status) => lists.Value.Dots.Contains(status);
+    public bool IsDot(uint status) => lists.Value.Dots.ContainsKey(status);
 
     public bool IsShield(uint status) => lists.Value.Shields.Contains(status);
 

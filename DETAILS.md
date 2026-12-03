@@ -1467,10 +1467,18 @@ everywhere** (before 0.5.0, outside a duty only your own numbers were). Damage b
 nor anything between two others; a barrier (a status named on `CombatLists.ShieldNames`, found on the
 English Status sheet: the statuses' names, not the actions', so The Blackest Night's is "Blackest Night"; since 0.9.0 also
 Guardian's Will and The Spire; not Brutal Shell's, kept up through every combo, as on the site) is a shield put on, never healing. A tick (actor control 1541 a DoT's, 1540 a HoT's, since 0.8.2; 23 before) goes to the party
-member the game names (a pet's owner); a damage tick that names no one, on an enemy, is shared
-between the party members with one of the jobs' DoTs (`CombatLists.DotNames`) on it then (the tick's
-own status when it names one): a whole share each, the remainder to the first in the party list (the
-recording's lowest party id), marked estimated; with nobody to share it, it's nobody's; a HoT's tick
+member the game names (a pet's owner), with one exception, the usual one: **the game sends one damage tick every 3 s for
+all the DoTs on an enemy together**, with no status and naming one source, often someone with no DoT on it at all (cactbot's
+LogGuide, line 24; in a Dawntrail pull of December 2026 the boss's 91 ticks named the PLD, the GNB, the MCH or the BRD, never
+the WHM whose Dia was on it). Such a tick (status 0), and one that names no one, is split between the party's DoTs
+(`CombatLists.DotNames`) on the enemy then (ground DoTs left out: theirs tick on their own, naming their status), each by its
+weight (`CombatLists.DotWeight`: its potency a tick, `DotPotency`, from the Dawntrail tooltips; a tank's at
+`TankDotShare`, 65%, the tanks told by `SetParty`), in whole numbers rounded down, the remainder to the first in the party
+list (the recording's lowest party id), then by status (`CombatLists.Split`), marked estimated unless it's all the named
+one's. With none on it, it's the one it names (a pet's owner), else nobody's; a tick naming its status (a ground DoT's,
+Wildfire's) is the one it names, or, naming no one, split between those with that status on it. Until the release after
+0.11.3 the whole tick went to whoever it named (a healer's Dia read at a twentieth of itself, the named tank or MCH high,
+their rows "Reprisal" or "Dismantle"); the recording keeps the ticks as sent, so the site splits older pulls too. A HoT's tick
 that names no one is nobody's; another player's is never the party's. Which DoTs are on whom is what
 the game's status lists say (`CombatParser.StatusOn`): the recorder reads every enemy's list each
 frame of a pull (for the recording's `combat.st` and the parser at once), and with no pull going
@@ -2583,8 +2591,8 @@ entry).
 - The combat parser and the round-three recording (0.3.0) want checking in the game, side by side
   with ACT (or IINACT) on a striking dummy and in one real fight: damage by job within 1% and the
   same crit and direct hit rates; DoTs (BRD, SCH, WHM, SAM, DRG), and two players' DoTs on one dummy
-  (does the game send a tick per source, or one summed that names no one? the parser shares the
-  latter); a tick's arguments' order (source fourth, damage type fifth, as `ProcessHotDot`); pets
+  (answered in December 2026: one summed tick for all of them, naming one source and no status: the
+  parser splits it by the DoTs' potencies; checking the weights against ACT's or FF Logs' figures is still to do); a tick's arguments' order (source fourth, damage type fifth, as `ProcessHotDot`); pets
   (SMN, SCH, MCH, DRK's Living Shadow, AST's Earthly Star, NIN's Bunshin) in their owners' rows;
   LB1 to LB3 and the healer's LB3 raise; Vengeance and Damnation to the tank; Bloodbath's heal to its
   user; Lucid Dreaming not healing; Holmgang and Hallowed Ground taking nothing; an opener before
@@ -2682,6 +2690,13 @@ entry).
   on Up, Bottom, Lowest first once and looking as it did.
 
 ## Release notes
+
+### Next (not released)
+
+- **DoT damage split as the game sends it**: the game's one tick every 3 s for all the DoTs on an enemy (no status, naming
+  one source, often someone with no DoT on it) went whole to whoever it named; it's now split between the party's DoTs on the
+  enemy by their potencies (a tank's at 65%), in the meter and the pull's summary alike, as the site splits it. A healer's
+  DoT no longer reads at a twentieth of itself, nor a tank's or a machinist's ticks at many times theirs.
 
 ### 0.11.3
 

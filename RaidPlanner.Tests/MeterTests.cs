@@ -105,11 +105,12 @@ public class CombatParserTests
     private const uint Tank = 1, Healer = 2, Dps = 3, Boss = 900, Pet = 50, Outsider = 77;
 
     private static readonly HashSet<uint> Shields = new() { 297 };
-    private static readonly HashSet<uint> Dots = new() { 1871, 1200 };
+    private static readonly Dictionary<uint, string> Dots = new() { [1871] = "Dia", [1200] = "Caustic Bite", [1837] = "Sonic Break" };
 
     internal static CombatParser Parser(out Heard heard, Func<uint, int>? category = null)
     {
-        var p = new CombatParser(category ?? (a => a == 4238 ? 9 : a == 29000 ? 15 : a == 7 ? 8 : 3), Shields.Contains, Dots.Contains);
+        var p = new CombatParser(category ?? (a => a == 4238 ? 9 : a == 29000 ? 15 : a == 7 ? 8 : 3), Shields.Contains, Dots.ContainsKey, null,
+            id => Dots.TryGetValue(id, out var name) ? name : null);
         heard = new Heard();
         p.Add(heard);
         p.SetParty(new[] { Tank, Healer, Dps });
@@ -390,9 +391,9 @@ public class CombatParserTests
         var shares = heard.Ticks.Single().Shares;
         Assert.Equal(2, shares.Length);
         Assert.All(shares, s => Assert.True(s.Estimated));
-        // In the party list's order, a whole share each and the remainder the first's.
+        // In the party list's order, each by its DoT's potency (Dia 85, Caustic Bite 20), rounded down, the remainder the first's.
         Assert.Equal(new[] { Healer, Dps }, shares.Select(s => s.Member));
-        Assert.Equal(new long[] { 501, 500 }, shares.Select(s => s.Amount));
+        Assert.Equal(new long[] { 811, 190 }, shares.Select(s => s.Amount));
         // Named after the DoT each put on, and the action that did.
         Assert.Equal((1871u, 16532u), (shares[0].Status, shares[0].Action));
         Assert.Equal((1200u, 3560u), (shares[1].Status, shares[1].Action));
@@ -405,6 +406,37 @@ public class CombatParserTests
         // A HoT's tick that names no one is nobody's.
         p.Tick(4.5, Tank, 0, true, 3000, 0, 0, 50_000, 100_000);
         Assert.Empty(heard.Ticks[3].Shares);
+    }
+
+    [Fact]
+    public void The_games_one_tick_for_every_dot_is_split_whoever_it_names()
+    {
+        // As the game sends it (a Dawntrail pull, 3 December 2026): one tick every 3 s for all the DoTs on the boss, no status,
+        // naming one of the party, often someone with no DoT on it (here the tank, whose Reprisal is on it).
+        var p = Parser(out var heard);
+        p.SetParty(new[] { Tank, Healer, Dps }, new[] { Tank });
+        p.Action(Batch(1, Healer, 16532, 0, (Boss, new[] { E(14, value: 1871) }, -1, -1, true)));
+        p.Action(Batch(1.5, Dps, 3560, 0, (Boss, new[] { E(14, value: 1200) }, -1, -1, true)));
+        p.Action(Batch(1.6, Tank, 7535, 0, (Boss, new[] { E(14, value: 1193) }, -1, -1, true)));
+        Statuses(p, 1.7, (Boss, 1200, Dps), (Boss, 1871, Healer), (Boss, 1193, Tank));
+        p.Tick(3, Boss, 0, false, 10_500, Tank, 0, -1, -1);
+        var shares = heard.Ticks.Single().Shares;
+        // Not the tank's (Reprisal isn't a DoT): the healer's Dia and the dps's Caustic Bite, by their potencies (85, 20).
+        Assert.Equal(new[] { (Healer, 8_500L), (Dps, 2_000L) }, shares.Select(s => (s.Member, s.Amount)));
+        Assert.All(shares, s => Assert.True(s.Estimated));
+        // A tank's DoT weighs 65% of its potency (Sonic Break, 120): 7,800 against Dia's 8,500.
+        p.Action(Batch(4, Tank, 16153, 0, (Boss, new[] { E(14, value: 1837) }, -1, -1, true)));
+        Statuses(p, 4.2, (Boss, 1200, Dps), (Boss, 1871, Healer), (Boss, 1837, Tank));
+        p.Tick(6, Boss, 0, false, 18_300, Healer, 0, -1, -1);
+        Assert.Equal(new[] { (Tank, 7_800L), (Healer, 8_500L), (Dps, 2_000L) }, heard.Ticks[1].Shares.Select(s => (s.Member, s.Amount)));
+        // Only one DoT on it, the one it names: theirs, not estimated.
+        Statuses(p, 7, (Boss, 1871, Healer));
+        p.Tick(9, Boss, 0, false, 9_000, Healer, 0, -1, -1);
+        Assert.Equal(new[] { (Healer, 9_000L, false) }, heard.Ticks[2].Shares.Select(s => (s.Member, s.Amount, s.Estimated)));
+        // None known on it (its status not seen yet): the one it names.
+        Statuses(p, 10);
+        p.Tick(12, Boss, 0, false, 9_100, Healer, 0, -1, -1);
+        Assert.Equal(new[] { (Healer, 9_100L) }, heard.Ticks[3].Shares.Select(s => (s.Member, s.Amount)));
     }
 
     [Fact]
