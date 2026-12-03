@@ -1476,8 +1476,8 @@ weight (`CombatLists.DotWeight`: its potency a tick, `DotPotency`, from the Dawn
 `TankDotShare`, 65%, the tanks told by `SetParty`), in whole numbers rounded down, the remainder to the first in the party
 list (the recording's lowest party id), then by status (`CombatLists.Split`), marked estimated unless it's all the named
 one's. With none on it, it's the one it names (a pet's owner), else nobody's; a tick naming its status (a ground DoT's,
-Wildfire's) is the one it names, or, naming no one, split between those with that status on it. Until the release after
-0.11.3 the whole tick went to whoever it named (a healer's Dia read at a twentieth of itself, the named tank or MCH high,
+Wildfire's) is the one it names, or, naming no one, split between those with that status on it. Until
+0.11.4 the whole tick went to whoever it named (a healer's Dia read at a twentieth of itself, the named tank or MCH high,
 their rows "Reprisal" or "Dismantle"); the recording keeps the ticks as sent, so the site splits older pulls too. A HoT's tick
 that names no one is nobody's; another player's is never the party's. Which DoTs are on whom is what
 the game's status lists say (`CombatParser.StatusOn`): the recorder reads every enemy's list each
@@ -2691,7 +2691,7 @@ entry).
 
 ## Release notes
 
-### Next (not released)
+### 0.11.4
 
 - **DoT damage split as the game sends it**: the game's one tick every 3 s for all the DoTs on an enemy (no status, naming
   one source, often someone with no DoT on it) went whole to whoever it named; it's now split between the party's DoTs on the
