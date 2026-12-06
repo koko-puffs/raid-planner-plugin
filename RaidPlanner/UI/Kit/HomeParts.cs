@@ -30,8 +30,7 @@ public static partial class Kit
         Feature.Upload => Icon.Upload,
         Feature.Meter => Icon.ChartColumn,
         Feature.Plan => Icon.Map,
-        Feature.Cooldowns => Icon.Shield,
-        _ => Icon.TrendingUp,
+        _ => Icon.Shield,
     };
 
     /// <summary>A square well with 9px corners, its fill and a hairline, the icon in it at about half its size.</summary>

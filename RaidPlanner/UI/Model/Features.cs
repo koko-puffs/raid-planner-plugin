@@ -21,11 +21,11 @@ public enum Feature
     /// <summary>Plan and callouts (<c>ShowPlanInDuties</c> and <c>CalloutOverlay.Show</c>, together).</summary>
     Plan,
 
-    /// <summary>Party cooldowns (<c>Cooldowns.Show</c>).</summary>
+    /// <summary>
+    /// Party cooldowns (<c>Cooldowns.Show</c>). Until 0.11.5 Track my progress was a sixth part; it's now part of Upload my logs
+    /// (<c>Configuration.SendsProgress</c>), its own switch in Settings › Recording only for when uploads are off.
+    /// </summary>
     Cooldowns,
-
-    /// <summary>Track my progress (<c>TrackProgress</c>; needs an account).</summary>
-    Progress,
 }
 
 /// <summary>The setup guide's quick starts (its "Start from").</summary>
@@ -40,7 +40,7 @@ public enum FeaturePreset
 }
 
 /// <summary>Which features are on: one switch each.</summary>
-public readonly record struct FeatureSet(bool Record, bool Upload, bool Meter, bool Plan, bool Cooldowns, bool Progress)
+public readonly record struct FeatureSet(bool Record, bool Upload, bool Meter, bool Plan, bool Cooldowns)
 {
     public bool this[Feature f] => f switch
     {
@@ -48,8 +48,7 @@ public readonly record struct FeatureSet(bool Record, bool Upload, bool Meter, b
         Feature.Upload => Upload,
         Feature.Meter => Meter,
         Feature.Plan => Plan,
-        Feature.Cooldowns => Cooldowns,
-        _ => Progress,
+        _ => Cooldowns,
     };
 
     public FeatureSet With(Feature f, bool on) => f switch
@@ -58,18 +57,17 @@ public readonly record struct FeatureSet(bool Record, bool Upload, bool Meter, b
         Feature.Upload => this with { Upload = on },
         Feature.Meter => this with { Meter = on },
         Feature.Plan => this with { Plan = on },
-        Feature.Cooldowns => this with { Cooldowns = on },
-        _ => this with { Progress = on },
+        _ => this with { Cooldowns = on },
     };
 
     /// <summary>How many are on.</summary>
-    public int Count => (Record ? 1 : 0) + (Upload ? 1 : 0) + (Meter ? 1 : 0) + (Plan ? 1 : 0) + (Cooldowns ? 1 : 0) + (Progress ? 1 : 0);
+    public int Count => (Record ? 1 : 0) + (Upload ? 1 : 0) + (Meter ? 1 : 0) + (Plan ? 1 : 0) + (Cooldowns ? 1 : 0);
 }
 
 public static class Features
 {
     /// <summary>In the order the guide and Settings → Features list them.</summary>
-    public static readonly IReadOnlyList<Feature> All = new[] { Feature.Record, Feature.Upload, Feature.Meter, Feature.Plan, Feature.Cooldowns, Feature.Progress };
+    public static readonly IReadOnlyList<Feature> All = new[] { Feature.Record, Feature.Upload, Feature.Meter, Feature.Plan, Feature.Cooldowns };
 
     public static string Name(Feature f) => f switch
     {
@@ -77,23 +75,21 @@ public static class Features
         Feature.Upload => "Upload my logs",
         Feature.Meter => "Damage meter",
         Feature.Plan => "Plan and callouts",
-        Feature.Cooldowns => "Party cooldowns",
-        _ => "Track my progress",
+        _ => "Party cooldowns",
     };
 
     /// <summary>What it does, in one line.</summary>
     public static string Line(Feature f) => f switch
     {
         Feature.Record => "Every pull in the duties you pick, kept on this PC.",
-        Feature.Upload => "Each pull goes to your Raid Codex as it ends, public as on FF Logs.",
+        Feature.Upload => "Each pull goes to your Raid Codex as it ends, public as on FF Logs, and charts your progress.",
         Feature.Meter => "A live damage meter in duties. No ACT needed.",
         Feature.Plan => "Your plan's next steps on screen during the fight.",
-        Feature.Cooldowns => "Who has their raid buffs and mitigation ready.",
-        _ => "Your best pull each night, and how far you got.",
+        _ => "Who has their raid buffs and mitigation ready.",
     };
 
     /// <summary>It does nothing until your account is linked.</summary>
-    public static bool NeedsAccount(Feature f) => f is Feature.Upload or Feature.Progress;
+    public static bool NeedsAccount(Feature f) => f is Feature.Upload;
 
     public static string PresetName(FeaturePreset p) => p switch
     {
@@ -104,9 +100,9 @@ public static class Features
 
     public static FeatureSet Preset(FeaturePreset p) => p switch
     {
-        FeaturePreset.Everything => new(true, true, true, true, true, true),
-        FeaturePreset.RecordingOnly => new(true, true, false, false, false, false),
-        _ => new(true, true, true, true, false, true),
+        FeaturePreset.Everything => new(true, true, true, true, true),
+        FeaturePreset.RecordingOnly => new(true, true, false, false, false),
+        _ => new(true, true, true, true, false),
     };
 
     /// <summary>The quick start these switches are, if they're one (else they're your own pick).</summary>

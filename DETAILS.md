@@ -785,7 +785,8 @@ and older mark it refused rather than trying again), and the plugin reads that h
 
 ## Progress and your roster (`Game/Uploads.cs`, `Core/PullSummary.cs`)
 
-With _Track my progress_ on (the default; it does nothing until you're linked), each kept pull's
+With _Upload my logs_ on, or with _Track my progress_ on while uploads are off (since 0.11.5 progress is part of
+uploading, `Configuration.SendsProgress`; it does nothing until you're linked), each kept pull's
 summary goes to `rp_plugin_pull` with the pull's own id (`SiteLink.ClientId`, so a repeat is kept
 once; at most 20 wait in memory, `SummaryQueue`, past it the oldest goes; since the uploads round none starts during a
 fight, as uploads: `SummaryQueue.Fight`, the one on its way, a few KB, finishes): `{ content, territory, duty, pull, recordedAt, duration, outcome, reached, phase, deaths }`,
@@ -1359,7 +1360,7 @@ above, 18 below), a footer on the basalt band where a screen has one.
     meter · The numbers") with _Go ›_ to the page; each row works there as on its page (the theme tiles, the
     account and the cooldowns' kinds, drawn in their page's own panels, are a _Go_ row). A row shown on two
     pages (the meter's _Grows_ and _Background_ on Damage meter and Windows) is found once, at its home.
-  - **Features**: the six main parts as cards in two columns (one when narrow): a well with its icon (ember
+  - **Features**: the five main parts (six until 0.11.5, with Track my progress) as cards in two columns (one when narrow): a well with its icon (ember
     while on), its name, its switch (Upload my logs through `LogUploader.SetOn`, the rest `SetFeatures`; Plan
     and callouts is the plan window and the callouts together: on while either is, and written only when its own
     switch changes, so turning another part on or off never touches one left as you set it), its line (`Features.Line`), a status tag
@@ -1373,7 +1374,8 @@ above, 18 below), a footer on the basalt band where a screen has one.
     _Upload my logs_ (waiting for a link), _Upload my older pulls_ · Upload (its line what's waiting, what
     holds it up, or why it stopped; dimmed until linked with Upload my logs on), _Logs are public_ · Hide my character
     (since 0.9.1, as every log on the site is: the site's Settings → Your logs, where a player hides their character;
-    _Who sees my logs_ · Change on the site before, when logs could be made private), _Track my progress_ (waiting for a link). More: _Smoother
+    _Who sees my logs_ · Change on the site before, when logs could be made private), _Track my progress_ (waiting for a link; since 0.11.5 on and dimmed with Upload my logs on, "Part of Upload my
+    logs.", as uploading sends progress too; its own switch while uploads are off). More: _Smoother
     replays_ (dimmed while places aren't kept), _Show it in the server info bar_, _Recordings folder_ · Open.
     A hook the game hides is said in an amber warning box (here and on Advanced).
   - **Damage meter**, **Plan and callouts**, **Party cooldowns**: below (The meter's windows, The overlays).
@@ -1420,9 +1422,10 @@ one button (the telegraph). Nothing in it reads a key: typing the token is the o
 2. **Features**: "What should it do?"; _Start from_ Recommended · Everything · Recording only (a
    segment applies its preset; none is picked when the switches are no preset, `Features.PresetOf`);
    a card per main part (its well, ember when on; its name; "Needs an account" in yellow for Upload my
-   logs and Track my progress, "Account linked" in green once linked; its line; its switch). Each
+   logs, "Account linked" in green once linked; its line; its switch). Five parts since 0.11.5: Track my
+   progress is part of Upload my logs, no card of its own. Each
    switch changes the setting at once and saves (`Configuration.SetFeatures`; Upload my logs as its
-   own switch does, from now on: `LogUploader.SetOn`). "5 of 6 on" beside _Next_.
+   own switch does, from now on: `LogUploader.SetOn`). "4 of 5 on" beside _Next_.
 3. **Account**: "Link your account" and which picks need it, by name (`SetupGuide.AccountLead`), or
    that none does. Three steps on waymark squares: sign in on the site and open Settings › In-game
    plugin (_Get a token ↗_, the site's page for it), copy the token, paste it here (the masked well
@@ -2691,6 +2694,13 @@ entry).
 
 ## Release notes
 
+### 0.11.5
+
+- **Track my progress is part of Upload my logs**: with uploads on, each kept pull's summary goes to the progress
+  tracker too, whatever the old switch said; its switch in Settings › Recording is on and dimmed ("Part of Upload my
+  logs.") and only works while uploads are off. The setup guide and Settings › Features list five main parts, no longer
+  Track my progress on its own.
+
 ### 0.11.4
 
 - **DoT damage split as the game sends it**: the game's one tick every 3 s for all the DoTs on an enemy (no status, naming
@@ -3327,7 +3337,7 @@ More of 0.7.6's and 0.7.7's work on stalls in long fights, and fixes from a scan
   soft sound.
 - **Share my step with the site**, so Present can follow the fight (off unless you turn it on).
 - **Track my progress**: each kept pull's length, furthest phase and deaths go to the site's
-  progress tracker.
+  progress tracker (since 0.11.5 always with Upload my logs on; this switch only while uploads are off).
 - **Send each pull** by itself (off unless you turn it on), and `/raidplan send last`.
 - **Send my party to my roster**, from Settings → Plans (in the duty, where the game shows your
   whole party).

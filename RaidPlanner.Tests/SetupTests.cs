@@ -10,11 +10,11 @@ public class SetupTests
     [Fact]
     public void QuickStartsAreWhatTheGuideSays()
     {
-        Assert.Equal(new FeatureSet(true, true, true, true, false, true), Features.Preset(FeaturePreset.Recommended));
-        Assert.Equal(6, Features.Preset(FeaturePreset.Everything).Count);
+        Assert.Equal(new FeatureSet(true, true, true, true, false), Features.Preset(FeaturePreset.Recommended));
+        Assert.Equal(5, Features.Preset(FeaturePreset.Everything).Count);
         var rec = Features.Preset(FeaturePreset.RecordingOnly);
         Assert.True(rec.Record && rec.Upload);
-        Assert.False(rec.Meter || rec.Plan || rec.Cooldowns || rec.Progress);
+        Assert.False(rec.Meter || rec.Plan || rec.Cooldowns);
     }
 
     [Fact]
@@ -29,11 +29,12 @@ public class SetupTests
     }
 
     [Fact]
-    public void OnlyUploadsAndProgressNeedAnAccount()
+    public void OnlyUploadsNeedAnAccount()
     {
+        // Since 0.11.5 Track my progress is part of Upload my logs (Configuration.SendsProgress), no part of its own.
         foreach (var f in Features.All)
-            Assert.Equal(f is Feature.Upload or Feature.Progress, Features.NeedsAccount(f));
-        Assert.Equal(6, Features.All.Count);
+            Assert.Equal(f is Feature.Upload, Features.NeedsAccount(f));
+        Assert.Equal(5, Features.All.Count);
     }
 
     [Fact]

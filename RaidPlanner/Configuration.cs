@@ -71,7 +71,10 @@ public sealed class Configuration : IPluginConfiguration, UI.Model.IProfileHost
     /// </summary>
     public DateTimeOffset? UploadSince { get; set; }
 
-    /// <summary>Each kept pull's summary (how far it got, who died to what) goes to the site's progress tracker (when linked).</summary>
+    /// <summary>
+    /// Each kept pull's summary (how far it got, who died to what) goes to the site's progress tracker (when linked). Since 0.11.5
+    /// it's part of Upload my logs (<see cref="SendsProgress"/>): this switch only counts while uploads are off.
+    /// </summary>
     public bool TrackProgress { get; set; } = true;
 
     /// <summary>In a duty you have a plan for, its window opens.</summary>
@@ -338,7 +341,7 @@ public sealed class Configuration : IPluginConfiguration, UI.Model.IProfileHost
     /// callouts is on while either the plan window or the on-screen callouts is.
     /// </summary>
     public UI.Model.FeatureSet FeaturesNow() =>
-        new(AutoRecord, UploadLogs, ShowMeter, ShowPlanInDuties || CalloutOverlay.Show, Cooldowns.Show, TrackProgress);
+        new(AutoRecord, UploadLogs, ShowMeter, ShowPlanInDuties || CalloutOverlay.Show, Cooldowns.Show);
 
     /// <summary>
     /// Turns each main part on or off. Plan and callouts, the plan window and the on-screen callouts together, is
@@ -356,8 +359,10 @@ public sealed class Configuration : IPluginConfiguration, UI.Model.IProfileHost
             CalloutOverlay.Show = f.Plan;
         }
         Cooldowns.Show = f.Cooldowns;
-        TrackProgress = f.Progress;
     }
+
+    /// <summary>Whether kept pulls' summaries go to the progress tracker: always with Upload my logs on (since 0.11.5), else as Track my progress says.</summary>
+    public bool SendsProgress() => UploadLogs || TrackProgress;
 
     /// <summary>What's uploaded, as <see cref="UploadPrefs"/> has it (a method, so it isn't saved with the settings).</summary>
     public UploadPrefs UploadPrefsNow() => new(Version, UploadLogs, UploadSince);

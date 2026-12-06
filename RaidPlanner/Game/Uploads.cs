@@ -44,7 +44,7 @@ public sealed class Uploads : IDisposable
 
     private void OnSummarised(RecordingInfo info, string summary)
     {
-        if (!config.TrackProgress || !site.Linked) return;
+        if (!config.SendsProgress() || !site.Linked) return;
         queue.Add(summary, SiteLink.ClientId(info.File, info.RecordedAt));
         Pump();
     }
@@ -64,7 +64,7 @@ public sealed class Uploads : IDisposable
     private void Pump()
     {
         if (queue.Sending || queue.Count == 0 || !backoff.Ready(DateTime.UtcNow)) return;
-        if (!config.TrackProgress || !site.Linked)
+        if (!config.SendsProgress() || !site.Linked)
         {
             queue.Clear();
             return;

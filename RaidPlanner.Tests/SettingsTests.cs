@@ -156,7 +156,6 @@ public class SettingsIndexTests
     {
         Assert.Equal(SettingsTab.Recording, SettingsIndex.PageOf(Feature.Record));
         Assert.Equal(SettingsTab.Recording, SettingsIndex.PageOf(Feature.Upload));
-        Assert.Equal(SettingsTab.Recording, SettingsIndex.PageOf(Feature.Progress));
         Assert.Equal(SettingsTab.Meter, SettingsIndex.PageOf(Feature.Meter));
         Assert.Equal(SettingsTab.Plans, SettingsIndex.PageOf(Feature.Plan));
         Assert.Equal(SettingsTab.Cooldowns, SettingsIndex.PageOf(Feature.Cooldowns));
@@ -173,7 +172,7 @@ public class SettingsIndexTests
         Assert.Equal(("3 waiting to upload", StatusKind.Busy), FeatureStatus.Of(Feature.Upload, true, Linked with { Waiting = 3 }));
         Assert.Equal(("Stopped", StatusKind.Problem), FeatureStatus.Of(Feature.Upload, true, Linked with { UploadStopped = true, Waiting = 3 }));
         Assert.Equal(("Needs an account", StatusKind.Problem), FeatureStatus.Of(Feature.Upload, true, Linked with { Linked = false }));
-        Assert.Equal(("Needs an account", StatusKind.Problem), FeatureStatus.Of(Feature.Progress, false, Linked with { Linked = false }));
+        Assert.Equal(("Off", StatusKind.Off), FeatureStatus.Of(Feature.Meter, false, Linked with { Linked = false }));
         Assert.Equal(("In duties", StatusKind.Plain), FeatureStatus.Of(Feature.Meter, true, Linked));
         Assert.Equal(("Everywhere", StatusKind.Plain), FeatureStatus.Of(Feature.Meter, true, Linked with { MeterEverywhere = true }));
         Assert.Equal(("Stopped", StatusKind.Problem), FeatureStatus.Of(Feature.Meter, true, Linked with { MeterStopped = true }));

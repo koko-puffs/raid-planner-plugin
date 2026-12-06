@@ -236,7 +236,7 @@ namespace RaidPlanner.UI.Model
             new(SettingId.UploadLogs, Rec, "Uploads", "Upload my logs", "Each pull goes to your Raid Codex as it ends.", Keep: true),
             new(SettingId.UploadOlder, Rec, "Uploads", "Upload my older pulls", "The pulls kept here from before, the oldest first.", Sub: true, Action: true),
             new(SettingId.WhoSees, Rec, "Uploads", "Logs are public", "On the site, with names. You can hide your character there.", Sub: true, Action: true),
-            new(SettingId.TrackProgress, Rec, "Uploads", "Track my progress", "How far each pull got, for Progress on the site."),
+            new(SettingId.TrackProgress, Rec, "Uploads", "Track my progress", "How far each pull got, for Progress on the site: part of Upload my logs, its own switch while uploads are off."),
             new(SettingId.SmoothReplays, Rec, "More", "Smoother replays", "Places four times a second, not two: bigger files.", "smoother replays", More: true),
             new(SettingId.ShowInBar, Rec, "More", "Show it in the server info bar", "“Rec 2:31” while a pull is recorded.", "the server info bar", More: true),
             new(SettingId.RecordingsFolder, Rec, "More", "Recordings folder", "Where the pulls are kept.", "recordings folder", More: true, Action: true),
@@ -478,10 +478,8 @@ namespace RaidPlanner.UI.Model
                     return (facts.MeterEverywhere ? "Everywhere" : "In duties", StatusKind.Plain);
                 case Feature.Plan:
                     return string.IsNullOrEmpty(facts.PlanName) ? ("Ready", StatusKind.Ready) : ("Plan: " + facts.PlanName, StatusKind.Plain);
-                case Feature.Cooldowns:
-                    return (facts.CooldownsEverywhere ? "Everywhere" : "In duties", StatusKind.Plain);
                 default:
-                    return ("Ready", StatusKind.Ready);
+                    return (facts.CooldownsEverywhere ? "Everywhere" : "In duties", StatusKind.Plain);
             }
         }
     }

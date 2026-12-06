@@ -65,8 +65,7 @@ public static class SetupGuide
             Feature.Upload => s.Linked ? "Linked · public, as on FF Logs" : "Waits for your account: Settings › Account",
             Feature.Meter => $"{(s.Compact ? "Compact" : "Detailed")} · {s.Theme} · {(s.MeterEverywhere ? "everywhere" : "in duties")}",
             Feature.Plan => "Shows your plan for the duty you’re in",
-            Feature.Cooldowns => $"Your party’s raid buffs and mitigation, {(s.CooldownsEverywhere ? "everywhere" : "in duties")}",
-            _ => s.Linked ? "How far each pull got, on the site" : "Waits for your account: Settings › Account",
+            _ => $"Your party’s raid buffs and mitigation, {(s.CooldownsEverywhere ? "everywhere" : "in duties")}",
         };
     }
 
@@ -77,7 +76,6 @@ public static class SetupGuide
         Feature.Upload => "Uploading",
         Feature.Meter => "Meter",
         Feature.Plan => plan is { Length: > 0 } ? $"Plan: {plan}" : "Plan",
-        Feature.Cooldowns => "Cooldowns",
-        _ => "Progress",
+        _ => "Cooldowns",
     };
 }

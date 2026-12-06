@@ -51,7 +51,6 @@ public static class SettingsParts
 
     private static readonly string[] UserPaths = { "M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2", "M8 7a4 4 0 1 0 8 0a4 4 0 1 0 -8 0" };
 
-    private static readonly string[] TrendPaths = { "M22 7 13.5 15.5 8.5 10.5 2 17", "M16 7h6v6" };
 
     private static readonly string[] ChevronUpPaths = { "m18 15-6-6-6 6" };
 
@@ -150,11 +149,8 @@ public static class SettingsParts
             case Feature.Plan:
                 Icons.Draw(dl, Icon.Map, pos, size, color);
                 break;
-            case Feature.Cooldowns:
-                Icons.Draw(dl, Icon.Shield, pos, size, color);
-                break;
             default:
-                Paths(dl, TrendPaths, pos, size, color);
+                Icons.Draw(dl, Icon.Shield, pos, size, color);
                 break;
         }
     }

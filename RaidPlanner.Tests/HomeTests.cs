@@ -135,13 +135,13 @@ public class HomeTests
         Assert.False(SetupGuide.CanGoOn(SetupGuide.Account, rec, false));
         Assert.True(SetupGuide.CanGoOn(SetupGuide.Account, rec, true));
         Assert.True(SetupGuide.CanGoOn(SetupGuide.Look, rec, false));
-        var none = rec.With(Feature.Upload, false).With(Feature.Progress, false);
+        var none = rec.With(Feature.Upload, false);
         Assert.True(SetupGuide.CanGoOn(SetupGuide.Account, none, false));
-        Assert.Equal("Two of your picks need a Raid Codex account: Upload my logs and Track my progress. Linking takes a token from the site, once.",
+        // Since 0.11.5 Track my progress is part of Upload my logs, no pick of its own.
+        Assert.Equal("One of your picks needs a Raid Codex account: Upload my logs. Linking takes a token from the site, once.",
             PullGist.Plain(SetupGuide.AccountLead(rec)));
-        Assert.StartsWith("One of your picks needs a Raid Codex account: Upload my logs.", PullGist.Plain(SetupGuide.AccountLead(rec.With(Feature.Progress, false))));
         Assert.StartsWith("None of your picks", PullGist.Plain(SetupGuide.AccountLead(none)));
-        Assert.Equal("5 of 6 on", SetupGuide.CountLine(rec));
+        Assert.Equal("4 of 5 on", SetupGuide.CountLine(rec));
         Assert.Equal(5, SetupGuide.Steps.Count);
     }
 
@@ -155,7 +155,7 @@ public class HomeTests
         Assert.Equal("Detailed · Ready Check · in duties", SetupGuide.DoneNote(Feature.Meter, true, facts));
         Assert.Equal("Compact · Readout · everywhere", SetupGuide.DoneNote(Feature.Meter, true, facts with { Compact = true, Theme = "Readout", MeterEverywhere = true }));
         Assert.Equal("Turn it on any time in Settings › Features", SetupGuide.DoneNote(Feature.Cooldowns, false, facts));
-        Assert.StartsWith("Waits for your account", SetupGuide.DoneNote(Feature.Progress, true, facts with { Linked = false }));
+        Assert.StartsWith("Waits for your account", SetupGuide.DoneNote(Feature.Upload, true, facts with { Linked = false }));
         Assert.Equal("Plan: TOP v3", SetupGuide.ChipName(Feature.Plan, "TOP v3"));
         Assert.Equal("Plan", SetupGuide.ChipName(Feature.Plan));
     }

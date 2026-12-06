@@ -147,9 +147,12 @@ public sealed partial class MainWindow
                     Dalamud.Utility.Util.OpenLink(SiteLink.LogsSettingsUrl);
                 break;
             case SettingId.TrackProgress:
-                if (SwitchRow(i, "##progress", n, l, config.TrackProgress,
+                // Part of Upload my logs since 0.11.5: on and fixed while uploads are on; its own switch while they're off.
+                if (SwitchRow(i, "##progress", n, l, config.SendsProgress(),
                         "After each kept pull, a few numbers go to your account: the duty, how long it lasted, the furthest phase, the boss's HP left, who died to what and what hit the "
-                        + "party (by job, never names). The site charts your progress from them.", off: !Linked, linkFirst: !Linked))
+                        + "party (by job, never names). The site charts your progress from them. With Upload my logs on it always goes; with it off, this switch says.",
+                        off: !Linked || config.UploadLogs, linkFirst: !Linked,
+                        why: Linked && config.UploadLogs ? "Part of Upload my logs." : null))
                 {
                     config.TrackProgress = !config.TrackProgress;
                     config.Save();
