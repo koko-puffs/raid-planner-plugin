@@ -140,6 +140,16 @@ public static class MeterView
     /// <summary>The deaths that count (the wipe's left out), in the order they came.</summary>
     public static List<DeathEntry> Deaths(MeterEncounter e) => e.Deaths.Where(d => !d.PartOfWipe).OrderBy(d => d.At).ToList();
 
+    /// <summary>How many <see cref="Deaths"/> there are, counted without a list (a tab's count, drawn every frame).</summary>
+    public static int DeathCount(MeterEncounter e)
+    {
+        var n = 0;
+        foreach (var d in e.Deaths)
+            if (!d.PartOfWipe)
+                n++;
+        return n;
+    }
+
     /// <summary>Where in the fight: "P2 · 0:41 in" (the phase and how far into it), or null with no phases.</summary>
     public static string? Where(MeterEncounter e) =>
         e.Phase is { Length: > 0 } p ? $"{p} · {Format.Clock(Math.Max(0, e.Duration - e.PhaseAt))} in" : null;

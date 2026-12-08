@@ -174,7 +174,7 @@ public static partial class Kit
             var w = TabWidth(tab, size);
             var p = new Vector2(x, at.Y);
             var max = p + new Vector2(w, h);
-            var (clicked, hovered, _) = Hit($"{id}{i}", p, new Vector2(w, h));
+            var (clicked, hovered, _) = Hit(PartId(id, i), p, new Vector2(w, h));
             if (clicked) result = i;
             var on = i == selected;
             var ink = on || hovered ? Palette.White : Palette.Muted;

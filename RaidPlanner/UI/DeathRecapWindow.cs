@@ -156,7 +156,8 @@ public sealed class DeathRecapWindow : OverlayWindow
     {
         var h = S(StackRow);
         var max = at + new Vector2(w, h);
-        var (clicked, over, _) = Kit.Hit($"##dr-row{c.FightId}-{c.Index}", at, new Vector2(w, h));
+        var words = WordsOf(c);
+        var (clicked, over, _) = Kit.Hit(words.RowId, at, new Vector2(w, h));
         var bg = Math.Clamp(Settings.Background, 0, 1);
         dl.AddRectFilled(at, max, Palette.U32(Palette.Rgba(24, 24, 29, Math.Clamp(0.6f + 0.38f * bg, 0, 0.97f))), S(10));
         if (over) dl.AddRectFilled(at, max, Palette.U32(Palette.Hover), S(10));
@@ -166,13 +167,13 @@ public sealed class DeathRecapWindow : OverlayWindow
         var chevron = S(14);
         Icons.Draw(dl, Icon.ChevronDown, new Vector2(right - chevron, at.Y + (h - chevron) / 2), chevron, over ? Palette.White : Palette.Faint);
         right -= chevron + S(10);
-        right -= Txt.LineRight(dl, right, at.Y, Format.Clock(c.At), Face.Mono, 12, Palette.Muted, StackRow) + S(12);
+        right -= Txt.LineRight(dl, right, at.Y, words.Clock, Face.Mono, 12, Palette.Muted, StackRow) + S(12);
         var x = at.X + S(42);
-        var name = c.Who(Config.MeterJobsOnly);
+        var name = Config.MeterJobsOnly ? words.WhoJob : words.WhoName;
         var nw = Txt.Line(dl, new Vector2(x, at.Y), Txt.Fit(name, Face.SansSemibold, 13, MathF.Max(0, right - x)), Face.SansSemibold, 13, Palette.White, StackRow);
         var room = right - x - nw;
         if (room > S(40))
-            Txt.Line(dl, new Vector2(x + nw, at.Y), Txt.Fit(" · " + DeathRecapView.RowWords(c), Face.Sans, 13, room), Face.Sans, 13, Palette.Muted, StackRow);
+            Txt.Line(dl, new Vector2(x + nw, at.Y), Txt.Fit(words.Row, Face.Sans, 13, room), Face.Sans, 13, Palette.Muted, StackRow);
         if (over) Kit.Tooltip("Open the recap");
         if (clicked) queue.Toggle(c);
     }
@@ -200,9 +201,9 @@ public sealed class DeathRecapWindow : OverlayWindow
         var tx = left + S(28) + S(12);
         var markW = S(22);
         var tw = right - markW - S(8) - tx;
-        var who = c.Who(Config.MeterJobsOnly);
-        Txt.Line(dl, new Vector2(tx, y), Txt.Fit(who + " died", Face.SansSemibold, 15, tw), Face.SansSemibold, 15, Palette.White, 20);
-        Txt.Line(dl, new Vector2(tx, y + S(20)), Txt.Fit(DeathRecapView.When(c), Face.Sans, 12, tw), Face.Sans, 12, Palette.Muted, 17);
+        var words = WordsOf(c);
+        Txt.Line(dl, new Vector2(tx, y), Txt.Fit(Config.MeterJobsOnly ? words.DiedJob : words.DiedName, Face.SansSemibold, 15, tw), Face.SansSemibold, 15, Palette.White, 20);
+        Txt.Line(dl, new Vector2(tx, y + S(20)), Txt.Fit(words.When, Face.Sans, 12, tw), Face.Sans, 12, Palette.Muted, 17);
         var markAt = new Vector2(right - markW, y + (S(HeadCss) - markW) / 2);
         if (alone)
         {
@@ -212,7 +213,7 @@ public sealed class DeathRecapWindow : OverlayWindow
         }
         else
         {
-            var (fold, over, _) = Kit.Hit($"##dr-fold{c.FightId}-{c.Index}", markAt, new Vector2(markW));
+            var (fold, over, _) = Kit.Hit(words.FoldId, markAt, new Vector2(markW));
             if (over) dl.AddRectFilled(markAt, markAt + new Vector2(markW), Palette.U32(Palette.HoverButton), S(6));
             var chevron = S(14);
             Icons.Draw(dl, Icon.ChevronDown, markAt + new Vector2((markW - chevron) / 2), chevron, over ? Palette.White : Palette.Faint);
@@ -222,7 +223,7 @@ public sealed class DeathRecapWindow : OverlayWindow
         y += S(HeadCss + 12);
 
         // Killed by …
-        var runs = KilledRuns(c);
+        var runs = words.Killed;
         var textH = Txt.Flow(Vector2.Zero, inner - S(24), runs, TextLine, out _, draw: false);
         var boxMax = new Vector2(right, y + S(BoxPad) * 2 + textH);
         dl.AddRectFilled(new Vector2(left, y), boxMax, Palette.U32(Palette.DangerWash), S(10));
@@ -241,7 +242,7 @@ public sealed class DeathRecapWindow : OverlayWindow
             var rowH = S(LineCss);
             if (r.Killing) dl.AddRectFilled(new Vector2(left - S(4), y), new Vector2(right + S(4), y + rowH), Palette.U32(Palette.DangerWash), S(6));
             else Kit.Rule(dl, left, right, y - 0.5f);
-            var offW = Txt.Line(dl, new Vector2(left, y), DeathRecapView.Offset(r.Offset), Face.Mono, 11, r.Killing ? Palette.DangerSoft : Palette.Faint, LineCss);
+            var offW = Txt.Line(dl, new Vector2(left, y), words.Offsets[i], Face.Mono, 11, r.Killing ? Palette.DangerSoft : Palette.Faint, LineCss);
             var ix = left + MathF.Max(S(46), offW + S(8));
             var icon = S(13);
             var (mark, ink) = r.Kind switch
@@ -260,15 +261,15 @@ public sealed class DeathRecapWindow : OverlayWindow
             if (f > 0) dl.AddRectFilled(new Vector2(barX, barY), new Vector2(barX + barW * f, barY + S(4)), Palette.U32(f < 0.3f ? Palette.Warn : Palette.Ready), S(2));
             if (Kit.Pointed(new Vector2(barX - S(4), y), new Vector2(right, y + rowH)))
                 Kit.Tooltip(r.HpAfter < 0 ? "Their HP then wasn't seen" : $"{Format.Thousands(r.HpAfter)} HP after it{(hpMax > 0 ? $" of {Format.Thousands(hpMax)}" : string.Empty)}");
-            var amount = DeathRecapView.Amount(r);
+            var amount = words.Amounts[i];
             var aw = amount.Length > 0 ? Txt.LineRight(dl, barX - S(10), y, amount, Face.MonoSemibold, 12, r.Kind == RecapKind.Hit ? Palette.DangerSoft : r.Kind == RecapKind.Heal ? Palette.Ready : Palette.Warn, LineCss) : 0;
             var wx = ix + icon + S(8);
             var room = barX - S(10) - aw - S(10) - wx;
             if (room > S(20))
             {
                 var nw = Txt.Line(dl, new Vector2(wx, y), Txt.Fit(r.What, Face.SansMedium, 13, room), Face.SansMedium, 13, Palette.White, LineCss);
-                if (!jobsOnly && r.Who is { Length: > 0 } by && room - nw > S(40))
-                    Txt.Line(dl, new Vector2(wx + nw, y), Txt.Fit(" · " + FirstName(by), Face.Sans, 13, room - nw), Face.Sans, 13, Palette.Muted, LineCss);
+                if (!jobsOnly && words.By[i] is { } by && room - nw > S(40))
+                    Txt.Line(dl, new Vector2(wx + nw, y), Txt.Fit(by, Face.Sans, 13, room - nw), Face.Sans, 13, Palette.Muted, LineCss);
             }
             y += rowH;
         }
@@ -284,7 +285,7 @@ public sealed class DeathRecapWindow : OverlayWindow
 
         // The foot: Open in the meter; when it goes and the pin (alone).
         var sample = c.FightId < 1;
-        if (Kit.Button($"##dr-open{c.FightId}-{c.Index}", new Vector2(left, y), "Open in the meter", Btn.Outline, BtnSize.Sm, null, 0, sample || OpenInMeter == null,
+        if (Kit.Button(words.OpenId, new Vector2(left, y), "Open in the meter", Btn.Outline, BtnSize.Sm, null, 0, sample || OpenInMeter == null,
                 sample ? "A sample's death isn't in the meter." : "The opened-up meter on this death: its whole recap, and the fight around it."))
             OpenInMeter?.Invoke(c.FightId, c.PartyId, c.Index);
         if (alone)
@@ -305,16 +306,40 @@ public sealed class DeathRecapWindow : OverlayWindow
         return space > 0 ? name[..space] : name;
     }
 
-    /// <summary>Each card's killed-by words, made once (not each frame).</summary>
-    private readonly Dictionary<RecapCard, Run[]> killed = new(ReferenceEqualityComparer.Instance);
+    /// <summary>A card's words and ids, made once: its killed-by runs (<see cref="KilledRuns"/>), its lines' times, amounts and who, its chips.</summary>
+    private sealed record CardWords(
+        string RowId, string FoldId, string OpenId, string Clock, string When, string WhoName, string WhoJob, string DiedName, string DiedJob,
+        string Row, Run[] Killed, string[] Offsets, string[] Amounts, string?[] By, List<(string Text, int Kind)> Chips);
+
+    /// <summary>Each card's words, made once (0.11.8: all of them; before, only its killed-by words, the rest every frame).</summary>
+    private readonly Dictionary<RecapCard, CardWords> cardWords = new(ReferenceEqualityComparer.Instance);
+
+    private CardWords WordsOf(RecapCard c)
+    {
+        if (cardWords.TryGetValue(c, out var made)) return made;
+        if (cardWords.Count > 32) cardWords.Clear();
+        var offsets = new string[c.Rows.Count];
+        var amounts = new string[c.Rows.Count];
+        var by = new string?[c.Rows.Count];
+        for (var i = 0; i < c.Rows.Count; i++)
+        {
+            var r = c.Rows[i];
+            offsets[i] = DeathRecapView.Offset(r.Offset);
+            amounts[i] = DeathRecapView.Amount(r);
+            by[i] = r.Who is { Length: > 0 } who ? " · " + FirstName(who) : null;
+        }
+        var id = $"{c.FightId}-{c.Index}";
+        var whoName = c.Who(false);
+        var whoJob = c.Who(true);
+        return cardWords[c] = new CardWords("##dr-row" + id, "##dr-fold" + id, "##dr-open" + id, Format.Clock(c.At), DeathRecapView.When(c), whoName, whoJob,
+            whoName + " died", whoJob + " died", " · " + DeathRecapView.RowWords(c), KilledRuns(c), offsets, amounts, by, ChipItems(c));
+    }
 
     /// <summary>"Killed by Latent Defect for 182,400 (41,200 more than they had), a tank buster, with no mitigation up."</summary>
-    private Run[] KilledRuns(RecapCard c)
+    private static Run[] KilledRuns(RecapCard c)
     {
-        if (killed.TryGetValue(c, out var made)) return made;
-        if (killed.Count > 32) killed.Clear();
         var (over, tail) = DeathRecapView.KilledWords(c);
-        return killed[c] = new[]
+        return new[]
         {
             new Run("Killed by ", Face.Sans, 13, Palette.DangerInk),
             new Run(c.KilledBy, Face.SansSemibold, 13, Palette.White),
@@ -327,7 +352,7 @@ public sealed class DeathRecapWindow : OverlayWindow
     /// <summary>The chips under the lines, laid out (and drawn when <paramref name="draw"/>): their height (screen px).</summary>
     private float Chips(ImDrawListPtr dl, RecapCard c, Vector2 at, float width, bool draw)
     {
-        var items = ChipItems(c);
+        var items = WordsOf(c).Chips;
         var x = at.X;
         var y = at.Y;
         var h = S(ChipCss);
@@ -379,7 +404,7 @@ public sealed class DeathRecapWindow : OverlayWindow
     {
         var inner = w - S(Pad) * 2;
         var h = S(Pad) + S(HeadCss + 12);
-        h += S(BoxPad) * 2 + Txt.Flow(Vector2.Zero, inner - S(24), KilledRuns(c), TextLine, out _, draw: false) + S(12);
+        h += S(BoxPad) * 2 + Txt.Flow(Vector2.Zero, inner - S(24), WordsOf(c).Killed, TextLine, out _, draw: false) + S(12);
         h += S(EyebrowCss + 6) + S(LineCss) * Math.Max(1, c.Rows.Count) + S(10);
         h += Chips(default, c, Vector2.Zero, inner, false) + S(12);
         h += S(FootCss) + S(Pad);

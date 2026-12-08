@@ -100,6 +100,12 @@ public static class PlanBoard
     /// <summary>A custom arena's outlines, each cut into triangles once (indices into its points) and kept with it.</summary>
     private static readonly ConditionalWeakTable<float[], int[]> Cut = new();
 
+    // What the board draws with each frame, made once (0.11.8): the grid's lines, the compass, a chevron's strokes, a label's halo.
+    private static readonly float[] GridLines = { -0.5f, 0f, 0.5f };
+    private static readonly (string Letter, float Degrees)[] Compass = { ("N", 0f), ("E", 90f), ("S", 180f), ("W", 270f) };
+    private static readonly float[] ChevronsAt = { 0.3f, 0.6f };
+    private static readonly Vector2[] HaloOffsets = { new(-1, 0), new(1, 0), new(0, -1), new(0, 1) };
+
     /// <summary>The triangles of an outline's first <paramref name="n"/> points (board units: the cut doesn't depend on the board's size).</summary>
     private static int[] TrianglesOf(float[] outline, int n)
     {
@@ -140,7 +146,7 @@ public static class PlanBoard
                 dl.AddRectFilled(c - half, c + half, floor);
                 dl.AddRectFilled(c - half * 0.7f, c + half * 0.7f, lit);
                 if (squareGrid || radialGrid)
-                    foreach (var f in new[] { -0.5f, 0f, 0.5f })
+                    foreach (var f in GridLines)
                     {
                         dl.AddLine(c + new Vector2(half.X * f, -half.Y), c + new Vector2(half.X * f, half.Y), grid, 1f);
                         dl.AddLine(c + new Vector2(-half.X, half.Y * f), c + new Vector2(half.X, half.Y * f), grid, 1f);
@@ -192,7 +198,7 @@ public static class PlanBoard
                     for (var d = 0f; d < 180f; d += 45f) dl.AddLine(BoardArt.Pol(c, e, d), BoardArt.Pol(c, e, d + 180), grid, 1f);
                 }
                 if (squareGrid)
-                    foreach (var f in new[] { -0.5f, 0f, 0.5f })
+                    foreach (var f in GridLines)
                     {
                         var y = e * f;
                         var x = MathF.Sqrt(MathF.Max(0, e * e - y * y));
@@ -217,7 +223,7 @@ public static class PlanBoard
                         dl.AddLine(a, b, tick, 1f);
                     }
                     if (unit * 1.1f >= S(6))
-                        foreach (var (l, d) in new[] { ("N", 0f), ("E", 90f), ("S", 180f), ("W", 270f) })
+                        foreach (var (l, d) in Compass)
                         {
                             var p = BoardArt.Pol(c, e + 3.3f * unit, d);
                             var t = Txt.Measure(l, Face.MonoSemibold, 10);
@@ -317,7 +323,7 @@ public static class PlanBoard
                 var l = (o.Length > 0 ? o.Length : o.Size * 2) * k;
                 BoardArt.TeleRect(dl, p, -w / 2, -l, w / 2, 0, rot, col, rim, later);
                 var chev = Palette.U32(col);
-                foreach (var f in new[] { 0.3f, 0.6f })
+                foreach (var f in ChevronsAt)
                 {
                     BoardArt.Chevron(dl, BoardArt.Turn(p, new Vector2(-w / 2 - 0.5f * unit, -l * f), rot), rot + 90, 1.3f * unit, chev, MathF.Max(1, 0.26f * unit));
                     BoardArt.Chevron(dl, BoardArt.Turn(p, new Vector2(w / 2 + 0.5f * unit, -l * f), rot), rot - 90, 1.3f * unit, chev, MathF.Max(1, 0.26f * unit));
@@ -597,7 +603,7 @@ public static class PlanBoard
         if (size.X > maxWidth) return;
         var at = Txt.Snap(p - size / 2);
         var dark = Palette.WithAlpha(Palette.OnLight, 0.9f);
-        foreach (var o in new[] { new Vector2(-1, 0), new Vector2(1, 0), new Vector2(0, -1), new Vector2(0, 1) })
+        foreach (var o in HaloOffsets)
             Txt.Draw(dl, at + o, text, face, px, dark);
         Txt.Draw(dl, at, text, face, px, color);
     }

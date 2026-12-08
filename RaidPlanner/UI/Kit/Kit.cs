@@ -105,6 +105,25 @@ public static partial class Kit
     // ---------------------------------------------------------------------------------------------
     // Hit testing, motion.
 
+    private static readonly Dictionary<(string Id, int Part), string> NumberedIds = new();
+    private static readonly Dictionary<(string Id, string Part), string> NamedIds = new();
+
+    /// <summary>A control's part's id, its id and a number ("##keep-1", "##meter-tab2"): made once, never a string a frame (0.11.8).</summary>
+    public static string PartId(string id, int part)
+    {
+        if (NumberedIds.TryGetValue((id, part), out var made)) return made;
+        if (NumberedIds.Count > 1024) NumberedIds.Clear();
+        return NumberedIds[(id, part)] = id + part.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>A control's part's id, its id and a name ("##rec##knob"): made once, never a string a frame (0.11.8).</summary>
+    public static string PartId(string id, string part)
+    {
+        if (NamedIds.TryGetValue((id, part), out var made)) return made;
+        if (NamedIds.Count > 1024) NamedIds.Clear();
+        return NamedIds[(id, part)] = id + part;
+    }
+
     /// <summary>An invisible button over a rectangle: (clicked, hovered, held). Disabled and blocked areas never react.</summary>
     public static (bool Clicked, bool Hovered, bool Held) Hit(string id, Vector2 pos, Vector2 size, bool disabled = false)
     {
@@ -314,7 +333,7 @@ public static partial class Kit
     {
         var size = SwitchSize;
         var (clicked, hovered, _) = Hit(id, pos, size, disabled);
-        var t = Approach(id + "##knob", on ? 1f : 0f, TQuick);
+        var t = Approach(PartId(id, "##knob"), on ? 1f : 0f, TQuick);
         var e = Ease.Snap(t);
         var dl = Dl;
         var max = pos + size;
@@ -364,7 +383,7 @@ public static partial class Kit
             var p = new Vector2(x, pos.Y + 1 + S(3));
             var size = new Vector2(itemW, h - 2 - S(6));
             var on = i == selected;
-            var (clicked, hovered, _) = Hit($"{id}{i}", p, size, disabled);
+            var (clicked, hovered, _) = Hit(PartId(id, i), p, size, disabled);
             if (clicked) result = i;
             if (on) dl.AddRectFilled(p, p + size, Palette.U32(quiet ? Palette.White : Palette.Ember), S(itemR));
             var tw = Txt.Width(items[i], Face.SansMedium, px);
@@ -391,10 +410,11 @@ public static partial class Kit
         dl.AddRect(pos + new Vector2(0.5f), pos + new Vector2(w, h) - new Vector2(0.5f), Palette.U32(Palette.CtlLine), r, ImDrawFlags.None, 1f);
         var result = 0;
         var bw = S(30);
-        foreach (var (dir, x, icon, can) in new[] { (-1, pos.X + 1, Icon.Minus, canDown), (1, pos.X + w - 1 - bw, Icon.Plus, canUp) })
+        for (var dir = -1; dir <= 1; dir += 2)
         {
+            var (x, icon, can) = dir < 0 ? (pos.X + 1, Icon.Minus, canDown) : (pos.X + w - 1 - bw, Icon.Plus, canUp);
             var p = new Vector2(x, pos.Y);
-            var (clicked, hovered, held) = Hit($"{id}{dir}", p, new Vector2(bw, h), !can);
+            var (clicked, hovered, held) = Hit(PartId(id, dir), p, new Vector2(bw, h), !can);
             if (clicked) result = dir;
             var old = Palette.Opacity;
             if (!can) Palette.Opacity = old * 0.45f;

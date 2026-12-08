@@ -187,16 +187,48 @@ public static class Txt
 
     private readonly record struct Token(string Text, int Run, float Width, float Trailing);
 
-    /// <summary>
-    /// Lays out runs of text wrapped to <paramref name="width"/>, in line boxes <paramref name="lineCss"/>
-    /// CSS pixels tall, from <paramref name="pos"/>. Links are underlined (a faint line 3px under the
-    /// words), turn ember-light when pointed at, and are clickable: <paramref name="clicked"/> is
-    /// the link pressed this frame. Leaves the cursor where it was. Returns the height.
-    /// </summary>
-    public static float Flow(Vector2 pos, float width, IReadOnlyList<Run> runs, float lineCss, out string? clicked, bool center = false, bool draw = true)
+    /// <summary>Runs' words measured and broken into lines for a width: kept between frames (<see cref="Layout"/>).</summary>
+    private sealed class Laid
     {
-        clicked = null;
-        var tokens = new List<Token>();
+        public required Run[] Runs;
+        public required float Width;
+        public required (int Scale, int Fonts) At;
+        public readonly List<Token> Tokens = new();
+        public readonly List<(int From, int To, float Width)> Lines = new();
+    }
+
+    /// <summary>The layouts kept, by a hash of their runs' words, faces and sizes and the width (a hit is checked word for word).</summary>
+    private static readonly Dictionary<int, Laid> LaidKept = new();
+
+    /// <summary>
+    /// The runs' words and lines for a width (0.11.8): worked out once for the same words, faces, sizes and width at a scale and
+    /// font build, and kept (a paragraph drawn every frame measured every word every frame), but not while a face isn't built
+    /// yet. Colours and links aren't part of it: they're the runs' as drawn.
+    /// </summary>
+    private static Laid Layout(IReadOnlyList<Run> runs, float width)
+    {
+        var at = (UiScale.Generation, Fonts.Generation);
+        var hash = new HashCode();
+        hash.Add(width);
+        hash.Add(runs.Count);
+        for (var r = 0; r < runs.Count; r++)
+        {
+            hash.Add(runs[r].Text);
+            hash.Add(runs[r].Face);
+            hash.Add(runs[r].Px);
+        }
+        var key = hash.ToHashCode();
+        if (LaidKept.TryGetValue(key, out var kept) && kept.At == at && kept.Width == width && SameWords(kept.Runs, runs)) return kept;
+        var copy = new Run[runs.Count];
+        var ready = true;
+        for (var r = 0; r < runs.Count; r++)
+        {
+            copy[r] = runs[r];
+            if (!Ready(For(runs[r].Face, runs[r].Text), runs[r].Px)) ready = false;
+        }
+        var laid = new Laid { Runs = copy, Width = width, At = at };
+        var tokens = laid.Tokens;
+        var lines = laid.Lines;
         for (var r = 0; r < runs.Count; r++)
         {
             var run = runs[r];
@@ -234,7 +266,6 @@ public static class Txt
         }
 
         // Break into lines.
-        var lines = new List<(int From, int To, float Width)>();
         var from = 0;
         var x = 0f;
         var lineWidth = 0f;
@@ -251,6 +282,34 @@ public static class Txt
             x += tok.Width + tok.Trailing;
         }
         if (from < tokens.Count) lines.Add((from, tokens.Count, lineWidth));
+
+        if (!ready) return laid;
+        if (LaidKept.Count > 512) LaidKept.Clear();
+        LaidKept[key] = laid;
+        return laid;
+    }
+
+    private static bool SameWords(Run[] kept, IReadOnlyList<Run> runs)
+    {
+        if (kept.Length != runs.Count) return false;
+        for (var r = 0; r < kept.Length; r++)
+            if (kept[r].Face != runs[r].Face || kept[r].Px != runs[r].Px || !string.Equals(kept[r].Text, runs[r].Text, StringComparison.Ordinal))
+                return false;
+        return true;
+    }
+
+    /// <summary>
+    /// Lays out runs of text wrapped to <paramref name="width"/>, in line boxes <paramref name="lineCss"/>
+    /// CSS pixels tall, from <paramref name="pos"/>. Links are underlined (a faint line 3px under the
+    /// words), turn ember-light when pointed at, and are clickable: <paramref name="clicked"/> is
+    /// the link pressed this frame. Leaves the cursor where it was. Returns the height.
+    /// </summary>
+    public static float Flow(Vector2 pos, float width, IReadOnlyList<Run> runs, float lineCss, out string? clicked, bool center = false, bool draw = true)
+    {
+        clicked = null;
+        var laid = Layout(runs, width);
+        var tokens = laid.Tokens;
+        var lines = laid.Lines;
 
         var box = S(lineCss);
         if (!draw) return lines.Count * box;

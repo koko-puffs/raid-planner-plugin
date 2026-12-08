@@ -200,15 +200,8 @@ public sealed class MeterDetailWindow : Window
         var y = top.Y + S(12);
 
         // The tabs, with icons and the deaths and events counted.
-        var deaths = e != null ? MeterView.Deaths(e).Count : 0;
         var events = e != null && m != null ? m.Events(e.Id) : Array.Empty<MeterEvent>();
-        // Since 0.9.0 Mitigation after Healing (TabOrder: the tabs' places aren't their saved numbers).
-        var tabs = new[]
-        {
-            new TabSpec("Damage", Icon.Sword), new TabSpec("Healing", Icon.Heart), new TabSpec("Mitigation", Icon.Shield), new TabSpec("Taken", Icon.Zap),
-            new TabSpec("Deaths", Icon.Skull, deaths > 0 ? deaths.ToString(System.Globalization.CultureInfo.InvariantCulture) : null),
-            new TabSpec("Events", Icon.List, events.Count > 0 ? events.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) : null),
-        };
+        var tabs = TabsOf(e, events.Count);
         var at = Math.Max(0, Array.IndexOf(TabOrder, tab));
         var picked = Rc ? Kit.Tabs("##detail-tab", new Vector2(left, y), tabs, at, TabSize.Md) : ThemedTabs(dl, new Vector2(left, y), tabs, at, out _);
         tab = TabOrder[Math.Clamp(picked, 0, TabOrder.Length - 1)];
@@ -651,14 +644,14 @@ public sealed class MeterDetailWindow : Window
             var min = new Vector2(at.X + S(6), y);
             var max = new Vector2(at.X + w - S(6), y + rowH);
             var picked = r.PartyId == player && !r.IsLimitBreak;
-            var (clicked, hovered, _) = Kit.Hit($"##xg{r.PartyId}{r.IsLimitBreak}", min, max - min, r.IsLimitBreak);
+            var (clicked, hovered, _) = Kit.Hit(Kit.PartId(r.IsLimitBreak ? "##xg-lb" : "##xg", r.PartyId), min, max - min, r.IsLimitBreak);
             if (clicked) player = r.PartyId;
             // A theme's rows on its plates, 2 apart; Ready Check's on the slab with hairlines between.
             var plateMin = Rc ? min : min + new Vector2(0, S(1));
             var plateMax = Rc ? max : max - new Vector2(0, S(1));
             if (Rc && !picked && !hovered && i > 0 && list[i - 1].PartyId != player) Kit.Rule(dl, min.X, max.X, y - 0.5f);
             RowGround(dl, plateMin, plateMax, hovered && !picked);
-            Picked(dl, $"##xg-ret{r.PartyId}", plateMin, plateMax, picked, hovered);
+            Picked(dl, Kit.PartId("##xg-ret", r.PartyId), plateMin, plateMax, picked, hovered);
             if (r.IsLimitBreak)
             {
                 if (Rc) Kit.LimitMark(dl, new Vector2(left, y + (rowH - S(18)) / 2));
@@ -766,7 +759,7 @@ public sealed class MeterDetailWindow : Window
                 cells[i] = new string[cols.Length];
                 for (var c = 0; c < cols.Length; c++) cells[i][c] = cols[c].Text(rows[i]);
             }
-            var deaths = MeterView.Deaths(e).Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var deaths = MeterView.DeathCount(e).ToString(System.Globalization.CultureInfo.InvariantCulture);
             var party = new string[cols.Length];
             for (var c = 0; c < cols.Length; c++)
                 party[c] = cols[c].Head switch
@@ -1259,6 +1252,27 @@ public sealed class MeterDetailWindow : Window
         else PlateArt.Line(dl, new Vector2(x, pos.Y), word, F.HeadSmall, ink, 20);
     }
 
+    private (MeterEncounter? E, int Events, TabSpec[]? Tabs) tabsView;
+
+    /// <summary>
+    /// The tabs with the deaths and events counted, made again only for another reading of the encounter or another count of
+    /// its events (0.11.8: they were made every frame). Since 0.9.0 Mitigation after Healing (TabOrder: the tabs' places aren't
+    /// their saved numbers).
+    /// </summary>
+    private TabSpec[] TabsOf(MeterEncounter? e, int events)
+    {
+        if (tabsView.Tabs is { } kept && ReferenceEquals(tabsView.E, e) && tabsView.Events == events) return kept;
+        var deaths = e != null ? MeterView.DeathCount(e) : 0;
+        var tabs = new[]
+        {
+            new TabSpec("Damage", Icon.Sword), new TabSpec("Healing", Icon.Heart), new TabSpec("Mitigation", Icon.Shield), new TabSpec("Taken", Icon.Zap),
+            new TabSpec("Deaths", Icon.Skull, deaths > 0 ? deaths.ToString(System.Globalization.CultureInfo.InvariantCulture) : null),
+            new TabSpec("Events", Icon.List, events > 0 ? events.ToString(System.Globalization.CultureInfo.InvariantCulture) : null),
+        };
+        tabsView = (e, events, tabs);
+        return tabs;
+    }
+
     private (MeterProtection? Prot, MeterRow? Row, StatCard[] Cards, HitLine[] Lines, string Sub, string Total) guardView =
         (null, null, Array.Empty<StatCard>(), Array.Empty<HitLine>(), string.Empty, string.Empty);
 
@@ -1503,14 +1517,14 @@ public sealed class MeterDetailWindow : Window
             var max = min + new Vector2(rw, rowH);
             var y = min.Y;
             var picked = index == death;
-            var (clicked, hovered, _) = Kit.Hit($"##dd{index}", min, max - min);
+            var (clicked, hovered, _) = Kit.Hit(Kit.PartId("##dd", index), min, max - min);
             if (clicked) death = index;
             if (Rc && picked) dl.AddRectFilled(min, max, Palette.U32(Palette.Rgba(255, 255, 255, 0.06f)), S(Palette.RadiusSm));
             else if (Rc && hovered) dl.AddRectFilled(min, max, Palette.U32(Palette.Hover), S(Palette.RadiusSm));
             var plateMin = Rc ? min : min + new Vector2(0, S(1));
             var plateMax = Rc ? max : max - new Vector2(0, S(1));
             if (!Rc) RowGround(dl, plateMin, plateMax, hovered && !picked);
-            Picked(dl, $"##dd-ret{index}", plateMin, plateMax, picked, hovered);
+            Picked(dl, Kit.PartId("##dd-ret", index), plateMin, plateMax, picked, hovered);
             var x = min.X + S(12);
             var dr = RowOf(e, d.PartyId);
             Badge(dl, new Vector2(x + S(10), y + rowH / 2), 20, dr?.Job, dr?.Role, false);
@@ -1625,7 +1639,7 @@ public sealed class MeterDetailWindow : Window
             var w = S(300) - S(11.2f);
             var dl = ImGui.GetWindowDrawList();
             var (here, others) = MeterView.Picker(m.Kept, shown, m.Best(shown.Content));
-            var eyebrow = here.Count > 0 ? $"{(DateTime.Now.Hour >= 17 ? "Tonight" : "Today")} · {here[0].Fight.Duty}" : null;
+            var eyebrow = here.Count > 0 ? $"{PullNights.Word(DateTime.Now)} · {here[0].Fight.Duty}" : null;
             if (!Rc)
             {
                 ThemedPicker(dl, w, here.Concat(others), eyebrow, shown);

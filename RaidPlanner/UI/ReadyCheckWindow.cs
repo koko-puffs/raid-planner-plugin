@@ -100,6 +100,15 @@ public sealed class ReadyCheckWindow : OverlayWindow
 
     private bool Pinned => Previewing ? previewPinned : watch.Pinned;
 
+    private (int Seconds, string Words) goes = (-1, string.Empty);
+
+    /// <summary>"Goes when the pull starts, or in 12 s": made again only when the seconds change, not every frame (0.11.8).</summary>
+    private string GoesWords(int seconds)
+    {
+        if (goes.Seconds != seconds) goes = (seconds, $"Goes when the pull starts, or in {seconds} s");
+        return goes.Words;
+    }
+
     protected override float Measure(float widthCss)
     {
         if (card is not { } c) return Margin * 2;
@@ -245,7 +254,7 @@ public sealed class ReadyCheckWindow : OverlayWindow
         }
         else if (!Previewing && watch.Left is { } l)
         {
-            words = $"Goes when the pull starts, or in {Math.Max(0, (int)Math.Ceiling(l))} s";
+            words = GoesWords(Math.Max(0, (int)Math.Ceiling(l)));
             fill = (float)(l / ReadyCheckWatch.Linger);
         }
         else

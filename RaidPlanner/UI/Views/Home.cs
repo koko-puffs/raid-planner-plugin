@@ -273,7 +273,7 @@ public sealed partial class MainWindow
         Kit.Gap(10);
         var counts = $"{Words.Count(b.Casts, "cast")} · {Words.Count(b.Markers, "marker")} · {Words.Count(b.TethersSeen, "tether")}";
         var places = config.RecordParty ? $"Places of {Words.Count(Game.PartyMembers.Count, "player")}" : "Places off";
-        var uploads = config.UploadPrefsNow().UploadLogs && Linked ? "Uploads when it ends" : "Kept on this PC when it ends";
+        var uploads = config.UploadLogs && Linked ? "Uploads when it ends" : "Kept on this PC when it ends";
         var wrap = new Wrap(8);
         Kit.Chip("##rec-counts", wrap.Next(Kit.ChipWidth(counts, Icon.CircleDot), Kit.ChipH), counts, Palette.Ember, true, Icon.CircleDot, "What's recorded so far: the boss's casts, the markers and the tethers");
         Kit.Chip("##rec-places", wrap.Next(Kit.ChipWidth(places, Icon.Users), Kit.ChipH), places, config.RecordParty ? Palette.Ready : Palette.Faint, config.RecordParty, Icon.Users,

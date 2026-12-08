@@ -29,12 +29,22 @@ public static class Frame
     private static readonly Stack<(string Id, float Start)> Bottoms = new();
     private static float bodyPadBottom;
 
-    /// <summary>At the start of each frame: nothing left over from a frame whose drawing threw part way.</summary>
+    /// <summary>The scale's and the fonts' builds <see cref="Heights"/> were measured at.</summary>
+    private static (int Scale, int Fonts) heightsAt = (-1, -1);
+
+    /// <summary>
+    /// At the start of each frame: nothing left over from a frame whose drawing threw part way; and the parts' heights
+    /// measured last frame forgotten once the scale or the fonts are built again (0.11.8), so none is used at the old size.
+    /// </summary>
     public static void ResetFrame()
     {
         Footers.Clear();
         Bottoms.Clear();
         Open.Clear();
+        var at = (UiScale.Generation, Txt.Fonts?.Generation ?? 0);
+        if (at == heightsAt) return;
+        Heights.Clear();
+        heightsAt = at;
     }
 
     /// <summary>The ImGui children and popups the kit has open now, innermost last.</summary>
