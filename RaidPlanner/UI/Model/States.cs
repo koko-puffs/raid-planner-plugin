@@ -115,7 +115,7 @@ public sealed record SendFailure(SendFix Fix, string Text)
         bool Has(string s) => why.Contains(s, StringComparison.OrdinalIgnoreCase);
         if (r.TokenRefused || Has("token"))
             return new(SendFix.LinkAgain, "Couldn't send it. The site doesn't know this token any more: link again with a new one.");
-        if (why == "Stopped.") return new(SendFix.Stopped, string.Empty);
+        if (r.Stopped) return new(SendFix.Stopped, string.Empty);
         if (Has("may need updating") || Has("turned the plugin away") || Has("can't take pulls"))
             return new(SendFix.Update, "Couldn't send it. The site needs a newer plugin: update it in Dalamud's plugin installer.");
         if (Has("busy")) return new(SendFix.TryAgain, "The site is busy. Try again in a minute.");

@@ -42,9 +42,15 @@ public enum UploadOutcome
 /// its hint, whether it was there already, whether it's public now, and whether it went thinned (bigger than the site takes whole).
 /// Since 0.7.8, <paramref name="ThisPull"/>: a failure that's about this pull alone (its file couldn't be read, the site said no
 /// to it with a 4xx it doesn't explain), not the connection or the site (no answer, a timeout, a 5xx, busy, the hourly limit).
+/// Since 0.11.8, <paramref name="Stopped"/>: it was stopped (the plugin unloading, a fight), told by this and not by its words:
+/// nothing to wait for and no failure (<see cref="WasStopped"/>, <see cref="LogUpload.ForTheFight"/>).
 /// </summary>
 public sealed record UploadAnswer(UploadOutcome Outcome, string? Id = null, string? Why = null, TimeSpan? Wait = null, string? Hint = null,
-    bool Duplicate = false, bool? Public = null, bool Thinned = false, bool ThisPull = false);
+    bool Duplicate = false, bool? Public = null, bool Thinned = false, bool ThisPull = false, bool Stopped = false)
+{
+    /// <summary>An upload stopped on its way (the plugin unloading; a fight, until the game side makes it <see cref="LogUpload.ForTheFight"/>).</summary>
+    public static readonly UploadAnswer WasStopped = new(UploadOutcome.Retry, Why: "Stopped.", Stopped: true);
+}
 
 /// <summary>
 /// Uploading a pull whole to the site's logs (since 0.6.0): <c>POST https://logs.kokos-tools.com/v1/upload</c>, the token as
@@ -90,7 +96,7 @@ public static class LogUpload
     /// Since the uploads round (not yet released): the answer for an upload stopped because a fight began (<see cref="UploadQueue.Fight"/>). It waits, and goes
     /// again whole once the fight's over (the site keeps a pull sent twice once, by its id), with no wait and no failure counted.
     /// </summary>
-    public static readonly UploadAnswer ForTheFight = new(UploadOutcome.Retry, Why: UploadQueue.FightHeld);
+    public static readonly UploadAnswer ForTheFight = new(UploadOutcome.Retry, Why: UploadQueue.FightHeld, Stopped: true);
 
     /// <summary>
     /// The recording as it's uploaded: whole when it's at most <see cref="MaxRecording"/> bytes (nearly every pull: a long one
@@ -189,7 +195,7 @@ public static class LogUpload
 
     /// <summary>
     /// Posts a body made by <see cref="Body"/> and says how it went; never throws (no connection or the wait running out is a
-    /// <see cref="UploadOutcome.Retry"/>, the plugin unloading too, with "Stopped."). A token that isn't one never leaves.
+    /// <see cref="UploadOutcome.Retry"/>, the plugin unloading too: <see cref="UploadAnswer.WasStopped"/>). A token that isn't one never leaves.
     /// </summary>
     public static async Task<UploadAnswer> SendAsync(HttpClient http, string token, byte[] gzipped, string pluginVersion, CancellationToken cancel)
     {
@@ -218,7 +224,7 @@ public static class LogUpload
         }
         catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
         {
-            return new UploadAnswer(UploadOutcome.Retry, Why: "Stopped.");
+            return UploadAnswer.WasStopped;
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException)
         {
@@ -369,9 +375,9 @@ public sealed class UploadQueue
                 Held = answer.Why;
                 return null;
             default:
-                // "Stopped." is the plugin unloading, and a fight stopped it (since the uploads round, not yet released): nothing to wait for, no failure; it
+                // Stopped: the plugin unloading, or a fight (since the uploads round): nothing to wait for, no failure; it
                 // goes again (the oldest first) once the fight's over.
-                if (answer.Why is "Stopped." or FightHeld) return null;
+                if (answer.Stopped) return null;
                 backoff.Failed(now);
                 Failed(file, now, answer.ThisPull);
                 Held = answer.Why;

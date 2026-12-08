@@ -160,6 +160,10 @@ public sealed class LogUploader : IDisposable
             // Linked again (or to another account): what's on its way is for the one before; start afresh.
             lastToken = token;
             generation++;
+            // The one on its way is for the account before: stopped now (its answer is another generation's: ignored), not
+            // left uploading through a fight that begins meanwhile (0.11.8).
+            sending?.Cancel();
+            sending = null;
             queue.Drop();
             Resume();
         }
@@ -222,7 +226,7 @@ public sealed class LogUploader : IDisposable
             }
             catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
             {
-                answer = new UploadAnswer(UploadOutcome.Retry, Why: "Stopped.");
+                answer = UploadAnswer.WasStopped;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -233,9 +237,14 @@ public sealed class LogUploader : IDisposable
                 Services.Log.Error(ex, "Raid Codex couldn't upload a pull");
                 answer = new UploadAnswer(UploadOutcome.Retry, Why: "The upload couldn't be made.", ThisPull: true);
             }
-            if (site.Closed) return;
+            if (site.Closed)
+            {
+                // Unloading: no answer is used, and nothing cancels it any more (Pump stops once the site is closed).
+                stop.Dispose();
+                return;
+            }
             // Stopped for a fight (not the plugin unloading): it waits, with no failure counted, and goes again after.
-            if (answer.Why == "Stopped." && stop.IsCancellationRequested) answer = LogUpload.ForTheFight;
+            if (answer.Stopped && stop.IsCancellationRequested) answer = LogUpload.ForTheFight;
             try
             {
                 _ = Services.Framework.RunOnFrameworkThread(() =>
@@ -253,6 +262,7 @@ public sealed class LogUploader : IDisposable
             catch (Exception)
             {
                 // Unloaded meanwhile.
+                stop.Dispose();
             }
         });
     }

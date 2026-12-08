@@ -90,7 +90,7 @@ public sealed partial class MainWindow
             }
             catch (OperationCanceledException)
             {
-                result = new SendResult(null, "Stopped.");
+                result = SendResult.WasStopped;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -110,7 +110,7 @@ public sealed partial class MainWindow
             if (site.Closing.IsCancellationRequested) return;
             if (result.Sent) store.MarkSent(info, result.Id!, DateTimeOffset.UtcNow);
             // Stopped by hand: as if it hadn't been sent at all.
-            if (result.Why == "Stopped.") sends.TryRemove(file, out _);
+            if (result.Stopped) sends.TryRemove(file, out _);
             else sends[file] = new SendState(result);
             try
             {
@@ -121,7 +121,7 @@ public sealed partial class MainWindow
                         var id = result.Id!;
                         Notify("Sent to your Raid Codex", ToastKind.Ok, action: "Open", onAction: () => Dalamud.Utility.Util.OpenLink(PullUrl(id)));
                     }
-                    else if (result.Why != "Stopped.")
+                    else if (!result.Stopped)
                     {
                         Notify("Couldn't send it", ToastKind.Bad, action: "Why", onAction: () => ShowPull(info));
                     }

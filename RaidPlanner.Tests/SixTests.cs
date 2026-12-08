@@ -577,6 +577,10 @@ public class FightHoldTests
         // "Stopped." (the game side makes it LogUpload.ForTheFight when a fight stopped it): a retry, never refused or marked.
         Assert.Equal(UploadOutcome.Retry, a.Outcome);
         Assert.Equal("Stopped.", a.Why);
+        // Told by its flag (0.11.8), not its words: the queue waits on it with no failure, as on the fight's.
+        Assert.True(a.Stopped);
+        Assert.True(LogUpload.ForTheFight.Stopped);
+        Assert.False(new UploadAnswer(UploadOutcome.Retry, Why: "Couldn't reach the site.").Stopped);
         Assert.Equal(UploadOutcome.Retry, LogUpload.ForTheFight.Outcome);
         Assert.False(LogUpload.ForTheFight.ThisPull);
     }

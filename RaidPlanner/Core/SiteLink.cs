@@ -16,9 +16,13 @@ namespace RaidPlanner.Core;
 /// <summary>What became of a send: the pull's id on the site, or why it didn't go.</summary>
 /// <param name="TokenRefused">The site doesn't know the token (revoked, or mistyped): link again.</param>
 /// <param name="Thinned">It was too big whole, so it went with fewer of the party's places.</param>
-public sealed record SendResult(string? Id, string? Why, bool TokenRefused = false, bool Thinned = false)
+/// <param name="Stopped">Stopped by you, or the plugin unloading (0.11.8: told by this, not by its words): as if it hadn't been sent.</param>
+public sealed record SendResult(string? Id, string? Why, bool TokenRefused = false, bool Thinned = false, bool Stopped = false)
 {
     public bool Sent => Id != null;
+
+    /// <summary>A send stopped (by you, or the plugin unloading): nothing to say.</summary>
+    public static readonly SendResult WasStopped = new(null, "Stopped.", Stopped: true);
 }
 
 /// <summary>
@@ -431,11 +435,11 @@ public static class SiteLink
         }
         catch (OperationCanceledException)
         {
-            return new SendResult(null, "Stopped.");
+            return SendResult.WasStopped;
         }
         catch (ObjectDisposedException)
         {
-            return new SendResult(null, "Stopped.");
+            return SendResult.WasStopped;
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException)
         {
