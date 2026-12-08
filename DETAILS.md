@@ -1313,7 +1313,11 @@ above, 18 below), a footer on the basalt band where a screen has one.
   Hello World"; the duty first when it isn't the night's), the outcome's tag, a green tick once it's on
   your Raid Codex (else a faint "waiting" while Upload my logs will send it); no chevron since 0.9.1 (a row that opens a
   page has none, the site's rule); pointed at, a 2.5% wash and the reticle; pressed, the pull. A line on what's kept on
-  top; none yet, the Boss asleep with its next step (above, Empty states).
+  top; none yet, the Boss asleep with its next step (above, Empty states). Since 0.11.8 its rows and Home's Tonight are
+  worked out once, not every frame (`Model/PullList.cs`): `PullList` counts the kept pulls once a list (places, numbers
+  by night, the pull before), `PullRows` says the nights and rows, and `PullRowsCache` keeps them until the store's list,
+  a pull's facts, the link or Upload my logs change, a row's "x minutes ago" would say another number
+  (`Format.AgoChanges`), or the local day or night (6:00) turns. Only reading a row's facts is still asked for each frame.
 - **Sending** (`Views/Send.cs`, a pull not yet on your Raid Codex; Home's latest pull has it in a row, above): not linked, _Link your account_
   is the telegraph and _Save as file_ outlined, "Link once, and each pull is a button away from being
   a plan."; linked, _Send to Raid Codex_ in the same place. Sending, it dims and holds still, a
@@ -2545,12 +2549,16 @@ RaidPlanner/
               settings (Overlay), the ready check's card and when it shows (ReadyCheck), the death recap's card and
               queue (DeathRecap), Arrange windows' state, places and layout (ArrangeWindows), Settings'
               pages, rows, search and the Features cards' tags (SettingsIndex), 0.8.0's main parts (Features), the setup guide's rules (SetupGuide), a pull in a sentence
-              (PullGist), pulls by night (PullNights), the plan's next step (PlanProgress),
+              (PullGist), pulls by night (PullNights), the pull lists' rows kept between frames (PullList), the plan's next step (PlanProgress),
               /raidcodex's words (Commands), which duties are recorded (RecordLevels), settings profiles and their layer (Profiles) and the duty kinds
               (DutyKinds), SVG paths, dashes), tested; Views/Profiles.cs and ProfileNotice (0.9.0)
 Resources/Fonts/  the faces (Geist, Geist Mono, Archivo; since 0.7.0 Zen Maru Gothic and Fraunces for the meter's
               themes) and their OFL licences, embedded in the DLL (the licences beside it)
-RaidPlanner.Tests/  xunit tests for Core and UI/Model
+RaidPlanner.Tests/  xunit tests for Core and UI/Model; since 0.11.8 WindowRulesTests reads the windows' code (they can't
+              be made in a test): nothing reads a key, every window sets RespectCloseHotkey = false, and nothing drawn
+              while you fight (UI/'s windows and parts and the kit, less the main window, Arrange and the profile
+              notice; of the main window, Home's recording card) uses LINQ or copies a list: plain loops, or made once
+              and kept; a method that runs only on a change or from a menu is allowed by name, with why
 tools/      the icon (icon.svg → images/icon.png)
 docs/       PUBLISHING.md, IN-GAME-CHECKS.md (what to try in the game to confirm what it reads)
 ```
@@ -2731,6 +2739,13 @@ entry).
   on Up, Bottom, Lowest first once and looking as it did.
 
 ## Release notes
+
+### 0.11.8
+
+- **The pull lists are worked out once**: the Pulls tab and Home's Tonight no longer rebuild every row (its number,
+  "x minutes ago", Best, waiting) every frame; the rows are kept until a pull, its facts, the upload or the clock's words
+  change. The opened-up meter's Deaths list, its rows' lookups and the recording card's longest pull are plain loops,
+  and a test now checks the windows' rules (no keys, no Escape, no LINQ while you fight). Nothing you see changes.
 
 ### 0.11.7
 

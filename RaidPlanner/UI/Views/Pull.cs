@@ -36,7 +36,7 @@ public sealed partial class MainWindow
                 var r = store.Read(info);
                 var view = PullView.Build(r);
                 // Its facts come from this read too: the list never reads the same file again for them.
-                gists[file] = new GistState(PullGist.Of(r, view));
+                KeepGist(file, new GistState(PullGist.Of(r, view)));
                 if (pullView?.File == file) pullView = new PullState(file, view, null);
             }
             catch (Exception ex)
@@ -114,7 +114,7 @@ public sealed partial class MainWindow
         Kit.Gap(10);
 
         var state = pullView;
-        var before = Before(info);
+        var before = KeptPulls().Before(info);
         var gist = GistOf(info, false);
         Txt.Para(Runs(PullGist.Sentence(info.Outcome, info.Duration, gist, before is { } b ? (PullNo(b), b.Duration) : null)), 20);
         if (state?.View is { } view)

@@ -138,6 +138,22 @@ public static class Format
     }
 
     /// <summary>
+    /// When <see cref="Ago"/> next says another number of minutes or hours for <paramref name="at"/> than it says at
+    /// <paramref name="now"/> (0.11.8, so a list can keep its words until then): the next minute it counts under an hour,
+    /// the next hour on the same day. Its days ("yesterday", "4 days ago", a date) turn at local midnight, which a caller
+    /// watches itself: from another day this is <see cref="DateTimeOffset.MaxValue"/>.
+    /// </summary>
+    public static DateTimeOffset AgoChanges(DateTimeOffset at, DateTimeOffset now)
+    {
+        var s = Math.Max(0, (long)Math.Round((now - at).TotalSeconds));
+        if (s >= 3600 && (now.ToLocalTime().Date - at.ToLocalTime().Date).Days > 0) return DateTimeOffset.MaxValue;
+        var step = s < 3600 ? 60L : 3600L;
+        // Ago rounds to the whole second (half to even, and a step is even), so its count moves on half a second early.
+        var after = TimeSpan.FromSeconds((s / step + 1) * step - 0.5);
+        return at <= DateTimeOffset.MaxValue - after ? at + after : DateTimeOffset.MaxValue;
+    }
+
+    /// <summary>
     /// A day and time for an eyebrow: "tonight 23:42" (today from 17:00), "today 14:02", "yesterday
     /// 23:42", "Mon 21:04" this week, "2 Nov 21:04" this year, "2 Nov 2025" before.
     /// </summary>
