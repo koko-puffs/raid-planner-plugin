@@ -938,3 +938,34 @@ public class MeterDetailListTests
     }
 }
 
+
+/// <summary>
+/// 0.11.7: Escape closes no window. Dalamud closes a focused window on Escape unless it sets RespectCloseHotkey to false; the
+/// main window and the opened-up meter didn't, though every other window did and the plugin reads no keys (CLAUDE.md). The
+/// windows can't be made in a test, so this reads their code: every class that is a Window turns it off.
+/// </summary>
+public class EscapeClosesNoWindowTests
+{
+    [Fact]
+    public void Every_window_turns_off_the_close_hotkey()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "RaidPlanner.sln"))) dir = dir.Parent;
+        if (dir == null) throw new InvalidOperationException("No RaidPlanner.sln above the tests");
+        var missing = new List<string>();
+        var windows = 0;
+        foreach (var file in Directory.EnumerateFiles(Path.Combine(dir.FullName, "RaidPlanner"), "*.cs", SearchOption.AllDirectories))
+        {
+            if (file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") || file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}")) continue;
+            var code = File.ReadAllText(file);
+            // Each class declared ": Window" (Dalamud's) sets it once in its constructor, so a file has as many as it has windows.
+            var declared = System.Text.RegularExpressions.Regex.Matches(code, @"\bclass\s+(\w+)[^{;]*?:\s*Window\b");
+            if (declared.Count == 0) continue;
+            windows += declared.Count;
+            var off = System.Text.RegularExpressions.Regex.Matches(code, @"\bRespectCloseHotkey\s*=\s*false\s*;").Count;
+            if (off < declared.Count) missing.Add($"{Path.GetFileName(file)}: {declared.Count} windows, {off} with RespectCloseHotkey = false");
+        }
+        Assert.True(windows >= 8, $"found only {windows} windows");
+        Assert.Empty(missing);
+    }
+}

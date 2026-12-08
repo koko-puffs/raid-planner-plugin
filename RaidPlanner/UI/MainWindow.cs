@@ -73,6 +73,8 @@ public sealed partial class MainWindow : Window, IDisposable
         SizeCondition = ImGuiCond.FirstUseEver;
         SizeConstraints = Limits.Within(Vector2.Zero, UiScale.WasTotal);
         Flags = ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse;
+        // Escape never closes it: the plugin reads no keys (CLAUDE.md), and Escape can be the player's own bind.
+        RespectCloseHotkey = false;
         dialogs.AddedWindowFlags = ImGuiWindowFlags.NoCollapse;
     }
 

@@ -77,6 +77,8 @@ public sealed class MeterDetailWindow : Window
         SizeCondition = ImGuiCond.FirstUseEver;
         SizeConstraints = Limits.Within(Vector2.Zero, UiScale.WasTotal);
         Flags = ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse | ImGuiWindowFlags.NoCollapse;
+        // Escape never closes it: the plugin reads no keys (CLAUDE.md), and Escape can be the player's own bind.
+        RespectCloseHotkey = false;
     }
 
     /// <summary>Where the numbers come from (the small meter's own).</summary>

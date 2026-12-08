@@ -2712,6 +2712,11 @@ entry).
 
 ## Release notes
 
+### 0.11.7
+
+- **Escape closes no window**: the main window and the opened-up meter still closed on Escape (every other window
+  already ignored it). The plugin reads no keys, so Escape stays yours: close them with their × or `/raidcodex`.
+
 ### 0.11.6
 
 - **A long pull always uploads with its summary**: the summary reaches the uploader before the pull is listed as kept, so
