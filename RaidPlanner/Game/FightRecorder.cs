@@ -844,17 +844,20 @@ public sealed unsafe class FightRecorder : IDisposable
                 {
                     Services.Log.Warning(ex, "Raid Codex couldn't sum the pull up");
                 }
-                var info = store.Save(recording, summary == null ? null : kept =>
-                {
-                    try
+                Action<RecordingInfo>? handOver = null;
+                if (summary is { } ready)
+                    handOver = kept =>
                     {
-                        SummaryForUpload?.Invoke(kept, summary);
-                    }
-                    catch (Exception ex)
-                    {
-                        Services.Log.Warning(ex, "Raid Codex couldn't hand the pull's summary to its upload");
-                    }
-                });
+                        try
+                        {
+                            SummaryForUpload?.Invoke(kept, ready);
+                        }
+                        catch (Exception ex)
+                        {
+                            Services.Log.Warning(ex, "Raid Codex couldn't hand the pull's summary to its upload");
+                        }
+                    };
+                var info = store.Save(recording, handOver);
                 if (disposed) return;
                 Services.Framework.RunOnFrameworkThread(() => Guarded(() =>
                 {
