@@ -92,6 +92,7 @@ public sealed class MeterDetailWindow : Window
         fight = fightId;
         player = partyId;
         death = deathIndex;
+        revealDeath = deathIndex != null;
         lastSource = Source?.Invoke();
         IsOpen = true;
         BringToFront();
@@ -1360,6 +1361,7 @@ public sealed class MeterDetailWindow : Window
                         if (e.Deaths[d].PartyId == ev.PartyId && Math.Abs(e.Deaths[d].At - ev.At) < 1)
                         {
                             death = d;
+                            revealDeath = true;
                             tab = MeterTab.Deaths;
                         }
             }
@@ -1400,19 +1402,67 @@ public sealed class MeterDetailWindow : Window
         return -1;
     }
 
+    /// <summary>The death picked from outside the list (opened on it, or an event's): scrolled into view once.</summary>
+    private bool revealDeath;
+
     private void DrawDeaths(ImDrawListPtr dl, MeterEncounter e, Vector2 at, float w, float h, Vector2 recapAt, float recapW)
     {
         Panel(dl, at, w, h);
         var all = e.Deaths.OrderBy(d => d.At).ToList();
         if (death == null || death >= e.Deaths.Count) death = all.Count > 0 ? IndexIn(e.Deaths, all.FirstOrDefault(d => !d.PartOfWipe) ?? all[0]) : null;
-        var y = at.Y + S(6);
-        var rowH = S(46);
-        foreach (var d in all)
+        // A scrolling list (since 0.11.6), as the Hits and Events lists: before, the deaths past the panel's foot weren't drawn
+        // and couldn't be picked (a wipe's last ones, after an early death), with nothing saying so.
+        var listH = h - S(12);
+        if (all.Count == 0) PlateArt.Line(dl, new Vector2(at.X + S(18), at.Y + S(6)), "Nobody died.", F.Body, I.Muted, 30);
+        else if (listH > S(20))
         {
-            if (y + rowH > at.Y + h - S(6)) break;
+            ImGui.SetCursorScreenPos(new Vector2(at.X + 1, at.Y + S(6)));
+            var open = ImGui.BeginChild("##detail-deaths", new Vector2(w - 2, listH), false, ImGuiWindowFlags.None);
+            Frame.Open.Push(false);
+            try
+            {
+                if (open) DeathRows(e, all, listH);
+            }
+            finally
+            {
+                if (Frame.Open.Count > 0) Frame.Open.Pop();
+                ImGui.EndChild();
+            }
+        }
+
+        // The recap.
+        Panel(dl, recapAt, recapW, h);
+        if (death is { } di && di < e.Deaths.Count) Recap(dl, e, e.Deaths[di], recapAt, recapW, h);
+    }
+
+    /// <summary>The deaths' rows in their scrolling list, in time order (only those in view drawn); the picked one brought into view when asked.</summary>
+    private void DeathRows(MeterEncounter e, List<DeathEntry> all, float viewH)
+    {
+        var dl = ImGui.GetWindowDrawList();
+        var rowH = S(46);
+        var start = ImGui.GetCursorScreenPos() + new Vector2(S(5), 0);
+        var rw = ImGui.GetContentRegionAvail().X - S(10);
+        var scroll = ImGui.GetScrollY();
+        if (revealDeath)
+        {
+            revealDeath = false;
+            for (var k = 0; k < all.Count; k++)
+                if (IndexIn(e.Deaths, all[k]) == death)
+                {
+                    var top = rowH * k;
+                    if (top < scroll || top + rowH > scroll + viewH) ImGui.SetScrollY(MathF.Max(0, top + rowH - viewH));
+                    break;
+                }
+        }
+        var first = Math.Max(0, (int)(scroll / rowH) - 1);
+        var last = Math.Min(all.Count, first + (int)(viewH / rowH) + 3);
+        for (var i = first; i < last; i++)
+        {
+            var d = all[i];
             var index = IndexIn(e.Deaths, d);
-            var min = new Vector2(at.X + S(6), y);
-            var max = new Vector2(at.X + w - S(6), y + rowH);
+            var min = start + new Vector2(0, rowH * i);
+            var max = min + new Vector2(rw, rowH);
+            var y = min.Y;
             var picked = index == death;
             var (clicked, hovered, _) = Kit.Hit($"##dd{index}", min, max - min);
             if (clicked) death = index;
@@ -1430,17 +1480,13 @@ public sealed class MeterDetailWindow : Window
             var color = d.PartOfWipe ? I.Muted : I.Strong;
             var time = Format.Clock(d.At);
             var timeW = PlateArt.Width(time, F.SmallStrong);
-            PlateArt.Line(dl, new Vector2(x, y + S(6)), PlateArt.Fit(name, F.Name, MathF.Min(w * 0.4f, max.X - S(12) - timeW - S(12) - x)), F.Name, color, 18);
+            PlateArt.Line(dl, new Vector2(x, y + S(6)), PlateArt.Fit(name, F.Name, MathF.Min(rw * 0.4f, max.X - S(12) - timeW - S(12) - x)), F.Name, color, 18);
             var sub = d.PartOfWipe ? $"The wipe · {d.KilledBy}" : MeterText.DeathLine(d, config.MeterJobsOnly);
             PlateArt.Line(dl, new Vector2(x, y + S(24)), PlateArt.Fit(sub, F.Note, max.X - S(12) - timeW - S(12) - x), F.Note, I.Muted, 16);
             PlateArt.LineRight(dl, max.X - S(12), y, time, F.SmallStrong, d.PartOfWipe ? I.Muted : I.Bad, 46);
-            y += rowH;
         }
-        if (all.Count == 0) PlateArt.Line(dl, new Vector2(at.X + S(18), y), "Nobody died.", F.Body, I.Muted, 30);
-
-        // The recap.
-        Panel(dl, recapAt, recapW, h);
-        if (death is { } di && di < e.Deaths.Count) Recap(dl, e, e.Deaths[di], recapAt, recapW, h);
+        ImGui.SetCursorScreenPos(start);
+        ImGui.Dummy(new Vector2(rw, rowH * all.Count));
     }
 
     /// <summary>

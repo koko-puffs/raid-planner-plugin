@@ -2036,7 +2036,9 @@ faces and sizes the paragraphs on the normal meter give are Ready Check's.
   player by ability (`IMeterSource.Abilities`), biggest
   first, a DoT's ticks tagged _DoT_ with blank crit and DH, _est._ when the game's tick was shared, a
   slim bar each, the rest summed as "9 more". On **Deaths**, the deaths (the wipe's muted, "The
-  wipe"; two fifths of the width) and the picked one's recap: "Odette died at 2:51" as a small callout, the killing blow and
+  wipe"; two fifths of the width; since 0.11.6 in a slab that scrolls, as Events' and the big hits', only those in view
+  drawn, the one opened on brought into view: before, the rows past the panel's foot weren't drawn and couldn't be picked)
+  and the picked one's recap: "Odette died at 2:51" as a small callout, the killing blow and
   how far over, then its last hits and heals oldest first (the time to a tenth, what it was with its
   note, the amount red for a hit and green for a heal, the HP before as a bar against their max HP
   (`DeathEntry.MaxHp`; the most the recap saw when it isn't known), amber when low, red at none), the
@@ -2715,6 +2717,9 @@ entry).
 - **A long pull always uploads with its summary**: the summary reaches the uploader before the pull is listed as kept, so
   the upload can't start without it. A long pull (past 3 MB, where the site makes none of its own) uploaded without one
   was stored in your logs with no summary.
+- **The opened-up meter's Deaths list scrolls**: the deaths past the panel's foot (a wipe's last ones after an early
+  death, or a short window) weren't listed and couldn't be picked; the list now scrolls like Events, and a death opened
+  from the small meter or an event is brought into view.
 - **Healing counted by one rule everywhere**: healing is what landed on the party. A heal or a HoT on another alliance's
   player or an NPC ally isn't counted any more (the meter counted both, the pull's summary the heal, the site neither on
   an NPC). Overheal is measured against the max HP the one healed had then: a pull keeps it beside a heal where it

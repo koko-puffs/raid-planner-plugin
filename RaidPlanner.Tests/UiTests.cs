@@ -904,3 +904,37 @@ public class SiteWordsTests
         Assert.Empty(found);
     }
 }
+
+/// <summary>
+/// 0.11.6: every list in the opened-up meter scrolls. The Deaths list drew its rows straight onto the window and stopped at the
+/// panel's foot, so a wipe's last deaths after an early one were never listed nor could be picked, and nothing said so. The
+/// window can't be drawn in a test, so this reads its code: each list is in a scrolling child, and none stops at the foot.
+/// </summary>
+public class MeterDetailListTests
+{
+    private static string Source()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "RaidPlanner.sln"))) dir = dir.Parent;
+        if (dir == null) throw new InvalidOperationException("No RaidPlanner.sln above the tests");
+        return File.ReadAllText(Path.Combine(dir.FullName, "RaidPlanner", "UI", "MeterDetailWindow.cs"));
+    }
+
+    [Theory]
+    [InlineData("##detail-hits")]
+    [InlineData("##detail-events")]
+    [InlineData("##detail-deaths")]
+    public void Each_list_is_a_scrolling_child(string id) => Assert.Contains($"ImGui.BeginChild(\"{id}\"", Source());
+
+    [Fact]
+    public void The_deaths_list_never_stops_at_the_panels_foot()
+    {
+        var source = Source();
+        var from = source.IndexOf("private void DrawDeaths(", StringComparison.Ordinal);
+        var to = source.IndexOf("private void Recap(", from, StringComparison.Ordinal);
+        Assert.True(from >= 0 && to > from);
+        // The cut-off it had: `if (y + rowH > at.Y + h - S(6)) break;`.
+        Assert.DoesNotContain("> at.Y + h", source[from..to], StringComparison.Ordinal);
+    }
+}
+
