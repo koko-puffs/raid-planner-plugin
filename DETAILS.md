@@ -226,16 +226,16 @@ own function first and changes nothing):
   combat parser (the meter's numbers, below): the party's own (and their pets' and limit breaks'),
   into the combat block's `fx`. The message is read into one buffer kept for it, most messages
   stop at the first question (the party's, or landing on the party?), and HP is read (the game's own
-  `CharacterManager.LookupBattleCharaByEntityId`) only for a party member, someone the party heals
-  and a lifesteal's caster.
+  `CharacterManager.LookupBattleCharaByEntityId`) only for a party member and a lifesteal's caster (since 0.11.8 not for
+  someone outside the party the party heals: that heal isn't kept, `CombatParser.WantsTarget`).
 - **`PacketDispatcher.HandleActorControlPacket`**, category 34: a head marker over someone (its
   icon number, read after the game has unscrambled it, as BossMod reads it): a party member, or an enemy or helper (a
   rotation's "clockwise" over the boss); since 0.7.4 one over a helper the frames haven't met yet is taken in (a
   combatant or part with no owner; in a field zone within 70 yalms of you), and the message's second argument, whom
   it points at ([verify]: BossMod's reading), is kept when it's someone in the recording; since 0.3.0 category
   23, a DoT's or HoT's tick (its target, status, 3 damage or 4 a heal, amount and source, in the
-  order of FFXIVClientStructs' `StatusManager.ProcessHotDot`), with the target's HP read for a heal
-  or a party member, to the parser: the combat block's `tick` (that HP its `h`), and a bleed's
+  order of FFXIVClientStructs' `StatusManager.ProcessHotDot`), with the target's HP read for a party
+  member (before 0.11.8 also for a HoT on anyone), to the parser: the combat block's `tick` (that HP its `h`), and a bleed's
   status as a death's cause.
 - **`PacketDispatcher.HandleMapEffectPacket`**: the arena changing (its index and state, as one
   number: the state in the low half, the second half above it, as ACT logs and BossMod's modules
@@ -320,8 +320,9 @@ the site never applies an encounter's data there.
 their cap), each table at most 200,000 rows: `fx`, each of the party's action effects (damage,
 heals with the recipient's HP before, a shield put on, a status put on with nothing else; pets'
 credited to their owner and flagged, a limit break flagged, a reflection credited to the tank it
-came from, a lifesteal on its caster); `tick`, DoT and HoT ticks (on the party, the party's, and on
-an enemy in the recording from no one the game named; another player's on an enemy isn't kept),
+came from, a lifesteal on its caster); `tick`, DoT and HoT ticks (on the party, the party's DoTs, and on
+an enemy in the recording from no one the game named; another player's on an enemy isn't kept, nor since 0.11.8 a
+HoT's tick on anyone outside the party, `RecordingSink`),
 each with the HP before it the hook read (a HoT's target's, a party member's); since 0.11.6 a heal's
 and a HoT's tick's recipient's max HP as it landed, where it wasn't their max HP in the party list (the optional
 column `m` in `fx` and `tick`, −1 elsewhere, written only when a row has one), and no heal or HoT's tick on anyone
@@ -637,7 +638,8 @@ drive or the index), and unloading waits a few seconds for pulls still being wri
 recording, a duplicate key, a value of the wrong kind) is left out of the list, never the list
 itself, and so is an index entry.
 
-Past _Keep the last_, as each new pull is kept, the oldest one the site has (sent or uploaded: since
+Past _Keep the last_ (5 to 100 by fives, `RecordingStore.KeepOf`; lowered, nothing goes until the next pull is
+kept), as each new pull is kept, the oldest one the site has (sent or uploaded: since
 0.6.0 it keeps them all; before, only a person's newest 30 sends, so an older sent pull counted as
 unsent) goes first, and only then the oldest of the rest. Since 0.6.0 a pull still to be uploaded
 (`RecordingStore.Waiting`, the uploader's: Upload my logs on, linked, not sent, not refused, since Upload
@@ -740,13 +742,15 @@ followed, or (in a duty that's recorded, where the countdown is watched for the 
 reading stuck on can't hold them longer). The game side sets `UploadQueue.Fight` each check (four times a second), and
 the queue starts nothing while it's set. The upload on its way when a fight begins is stopped (its own cancellation,
 linked to the plugin's: `UploadQueue.Cancels`) and waits, its answer `LogUpload.ForTheFight`: no wait, no failure
-counted, so it's never set aside; it goes again whole once the fight's over, the oldest first (the site keeps a pull sent
+counted (an answer stopped, by a fight or the plugin unloading, is told by its `UploadAnswer.Stopped` since 0.11.8, not
+by its words), so it's never set aside; it goes again whole once the fight's over, the oldest first (the site keeps a pull sent
 twice once, by its `clientId`, and says `duplicate`). Settings and a pull's upload box say _Held until you're out of
 combat_ meanwhile. Recording never waits on any of it: a pull is written to the disk as it ends, whatever the
 connection; only its upload waits. So on a slow connection pulling again right after a wipe, the upload stops within a
 quarter second of combat starting and the fight has the connection to itself; between pulls (and after the last) what's
 waiting goes. The pulls waiting are held past _Keep the last_ up to 200 (`RecordingStore.MostHeld`; past it the oldest
-go even so) and are worked out from the store, so a restart loses none.
+go even so) and are worked out from the store, so a restart loses none. Linked again (or to another account), the upload
+on its way is stopped at once (since 0.11.8: before, it was only let go of, and kept uploading, through a fight too).
 
 What's waiting is worked out each time from the kept pulls, never kept apart (`UploadQueue`): those not sent
 (no `SentId`; an upload's answer is the same inbox id a send's is, so an uploaded pull is marked sent, shows
@@ -1266,7 +1270,8 @@ above, 18 below), a footer on the basalt band where a screen has one.
   "Waiting to upload" (or why it's held, stopped or refused, `UploadWaitLine`) with _Send now_;
   "Kept on this PC" with _Link your account_; sending, the cast bar and a quiet _Stop_; failed, the
   red box and its one button. Then **Tonight** (`Model/PullNights`: "Tonight · 12 pulls", "Last night",
-  "Friday night", a date; a night runs to 6:00): up to five of that night's earlier pulls as rows,
+  "Friday night", a date; a night runs to 6:00, and is "Tonight" from 17:00: `PullNights.Word`, the one rule the meters'
+  pull menus and the eyebrows' `Format.Day` follow too, since 0.11.8): up to five of that night's earlier pulls as rows,
   and _All pulls →_ to the Pulls tab. While a pull is recorded, the **ember card**: the beating dot
   and "Recording pull 13" in ember mono capitals, _Stop and keep it_ in the danger outline (it ends
   the pull here and keeps it); the duty and when it started; the clock in Geist Mono 600 30px and
@@ -1317,7 +1322,8 @@ above, 18 below), a footer on the basalt band where a screen has one.
 - **A pull** (`Views/Pull.cs`; 0.8.0, the mock-ups' "A pull"): under the tabs a row with _All pulls_
   (back to the Pulls tab), _Save as file_ and _Delete_ (it asks first: "Delete this pull?", saying
   whether your Raid Codex has a copy; deleted, the Pulls tab). The eyebrow ("Tonight 23:42 · The Omega
-  Protocol (Ultimate)", `Format.Day`), "Pull 12" as a callout at 22 with the outcome's tag, the
+  Protocol (Ultimate)", `Format.Day`: "tonight" and "today" by the night, `PullNights.Word`, so a pull at 00:20 is
+  tonight's as the Pulls tab has it), "Pull 12" as a callout at 22 with the outcome's tag, the
   length in mono and, at the right, _Open on the site_ (since 0.9.1, where 0.9.0's _Summary · Replay_ was: the pull's
   Replay on the site, `/raid-codex/pulls/<sent id>?view=replay`; dimmed, saying so, until the pull is uploaded or sent); the pull in a sentence (as Home's, then how far it got against the
   pull before it in the same duty that night: "2 seconds further than pull 11.", "1:12 short of pull
@@ -1554,7 +1560,8 @@ party's row is the sum of the rows, the limit break's included):
   In a wiped encounter, the deaths within 6 seconds of the last are the wipe, counted against no one.
 - **By ability**, for one player and tab: each action (a pet's flagged), a DoT's or HoT's ticks on a
   line of their own (named by the action that put it on, else its status; marked estimated when any
-  was shared out), with hits, crit and direct hit rates (none for ticks), and the biggest.
+  was shared out), with hits, crit and direct hit rates (none for ticks), and the biggest (a heal's: what it restored,
+  its overheal left out, as on the site, since 0.11.8; the Healing tab's max heal the same).
 
 **Since 0.4.0** the session also takes what the party used (`ICombatSink.Use`; the parser hands a use
 on after its effects, so an encounter its first hit starts has begun, and the meter folds in uses from
@@ -1609,7 +1616,8 @@ bar; none outside a party that fills one.
   of 10% of their max HP or more is kept (600 an encounter at most). It's a **buster** on one or two (and fewer than the
   party) when the biggest took 30% of their max HP or more (the whole hit, a barrier's part included), a **raid-wide** on
   three or more and more than half the party when they took 12% of their max HP or more on average; anything else isn't
-  listed (`GuardRules.Classify`). Each carries what was **up** for them: the statuses on them that mitigate (by name,
+  listed (`GuardRules.Classify`; worked out once a hit's parts or the party's size change, not for every member each
+  time the tab is read, since 0.11.8). Each carries what was **up** for them: the statuses on them that mitigate (by name,
   `CombatLists.MitigationOf`: the invulnerabilities, `ShieldNames` and the death recap's catalogue, `Mitigations`, one list
   for both so they agree; who put each on), and the party's Reprisal, Addle,
   Feint or Dismantle on the enemy whose hit it was (the catalogue's; read four times a second with the targetability,
@@ -2339,11 +2347,12 @@ would (in duties, or everywhere), even with _Show the meter_ off (`CombatMeter.A
   tank's own (Rampart, Guardian/Sentinel, Hallowed Ground, Damnation/Vengeance, Holmgang, Shadowed Vigil/Shadow Wall,
   Living Dead, Great Nebula/Nebula, Superbolide: the notable ones; Bulwark, Holy Sheltron, Thrill of Battle,
   Bloodwhetting, Dark Mind, Oblation, Camouflage, Heart of Corundum), others' own (Third Eye, Riddle of Earth), the
-  party's (Passage of Arms, Dark Missionary, Heart of Light, Troubadour, Nature's Minne, Tactician, Shield Samba, Magick
+  party's (Passage of Arms, Dark Missionary, Heart of Light, Troubadour, Tactician, Shield Samba, Magick
   Barrier, Temperance, Aquaveil, Sacred Soil, Fey Illumination, Expedient, Collective Unconscious, Exaltation, The
   Bole, Sun Sign, Kerachole, Holos, Taurochole), the barriers (Divine Veil, Shake It Off, The Blackest Night,
   Divine Benison, Galvanize, Intersection, the Sage's, Radiant Aegis, Improvised Finish, Tempera Coat, Stem the Tide,
-  Shade Shift, Arcane Crest, Manaward, Neutral Sect's on the party) and those on the enemy (Reprisal, Addle, Feint, Dismantle); each status's name
+  Shade Shift, Arcane Crest, Manaward, Neutral Sect's on the party) and those on the enemy (Reprisal, Addle, Feint, Dismantle).
+  Not Nature's Minne (since 0.11.8): it raises the healing taken and lowers no damage, a heal on the site too; each status's name
   checked against the English Status sheet in 0.9.0's review (xivapi's ffxiv-datamining `Status.csv`), where only The
   Blackest Night's was wrong: its status is "Blackest Night", the action's name no status has. A name the sheet gives to
   statuses of different kinds is told apart by id where it matters (`Mitigations.NotMitigation`): Neutral Sect on the
@@ -2726,6 +2735,23 @@ entry).
   "x minutes ago", Best, waiting) every frame; the rows are kept until a pull, its facts, the upload or the clock's words
   change. The opened-up meter's Deaths list, its rows' lookups and the recording card's longest pull are plain loops,
   and a test now checks the windows' rules (no keys, no Escape, no LINQ while you fight). Nothing you see changes.
+- **"Tonight" is one rule**: from 17:00 until 6:00 it's tonight. Past midnight the Pulls tab said Tonight while the meters'
+  pull menus said Today and a pull's eyebrow said "today 00:20" (and "yesterday 23:42" for the same night's pull).
+- **A late "wiped" reaches the Events tab**: when the duty called the wipe just after the fight ended, the deaths in the
+  opened-up meter's Events kept their lines from before (without "(the wipe)").
+- **Nature's Minne isn't mitigation**: it raises the healing taken; a big hit under it alone read as "Light" on the
+  Mitigation tab, and a death recap listed it as up at the hit. The site never counted it.
+- **A heal's biggest is what it restored**: the Healing tab's max heal and an ability's biggest heal counted the overheal
+  too; now they're what landed, as on the site.
+- **Heals outside the party left alone**: a HoT's ticks on another alliance's player or an NPC ally aren't kept in the
+  recording any more (nothing counted them since 0.11.6), and their HP isn't read for a heal.
+- **A pull that couldn't be read can be tried again**: its screen offers _Try again_ (another program may have had the
+  file open); before, it said to delete it, and it couldn't be read again while it was open.
+- **Uploads and sends**: linked again (or to another account), the upload on its way stops at once instead of going on,
+  through a fight too; a stopped upload or send is told by a flag, not its words. _Keep the last_ has one range (5 to
+  100) everywhere. "FF Logs" spelt so in Settings.
+- **Less made every frame**: the Mitigation tab works out each big hit once; the opened-up meter's tabs, the death recap's
+  words, the kit's controls' ids, wrapped paragraphs' layout and the plan board's fixed lists are made once and kept.
 
 ### 0.11.7
 
@@ -2842,7 +2868,8 @@ entry).
 - **Logs are public**, as every log on the site is now: Settings says _Logs are public_ with _Hide my character_ (the
   site's Settings › Your logs), never that yours can be made private.
 - **Every empty state has a next step**: no pulls yet (_Turn recording on_, or _Recording settings_), a pull that
-  couldn't be read (_Open the recordings folder_), one with nothing in it (_All pulls_).
+  couldn't be read (_Try again_, since 0.11.8: it reads the file again; before, _Open the recordings folder_ and words
+  to delete it, and the pull couldn't be read again while it was open), one with nothing in it (_All pulls_).
 
 ### 0.9.0
 
