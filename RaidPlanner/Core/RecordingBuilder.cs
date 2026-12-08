@@ -699,14 +699,33 @@ public sealed class RecordingBuilder
     // ---------------------------------------------------------------------------------------------
     // The party's own fight (the combat block), from the combat parser by way of the game side.
 
-    /// <summary>One of the party's effects: <paramref name="kind"/> is the kind and flags (<c>combat.fx.k</c>); <paramref name="bonus"/> a damage effect's bonus % (<c>b</c>).</summary>
-    public void CombatFx(double t, uint action, int origin, int recipient, long amount, int kind, long hpBefore, int bonus = 0)
+    /// <summary>
+    /// One of the party's effects: <paramref name="kind"/> is the kind and flags (<c>combat.fx.k</c>); <paramref name="bonus"/> a damage
+    /// effect's bonus % (<c>b</c>); <paramref name="maxHp"/> a heal's recipient's max HP as the game side read it (−1 not read), kept
+    /// where it isn't their max HP as the pull began (<c>m</c>, since 0.11.6: <see cref="MaxHpIfChanged"/>).
+    /// </summary>
+    public void CombatFx(double t, uint action, int origin, int recipient, long amount, int kind, long hpBefore, int bonus = 0, long maxHp = -1)
     {
         if (origin == 0 || action == 0) return;
         if ((kind & 7) == (int)FxKind.Damage) Fought(recipient);
         if (combat.Fx.Count >= CombatLog.MaxRows) return;
         Remember(action);
-        combat.Fx.Add(new FxRow(t, action, origin, recipient, Math.Max(0, amount), kind, hpBefore < 0 ? -1 : hpBefore, bonus));
+        combat.Fx.Add(new FxRow(t, action, origin, recipient, Math.Max(0, amount), kind, hpBefore < 0 ? -1 : hpBefore, bonus,
+            (kind & 7) == (int)FxKind.Heal ? MaxHpIfChanged(recipient, maxHp) : -1));
+    }
+
+    /// <summary>
+    /// A party member's max HP as a heal on them landed, when it isn't the party list's (their max HP as the pull began: Thrill of
+    /// Battle raises it, a mechanic can lower it); −1 when it is, when it wasn't read, or for anyone else. The summary and the site
+    /// measure a heal's overheal against it, as the meter does (since 0.11.6; before, they took the party list's).
+    /// </summary>
+    private long MaxHpIfChanged(int who, long maxHp)
+    {
+        if (maxHp <= 0 || who <= 0) return -1;
+        foreach (var p in recording.Party)
+            if (p.Id == who)
+                return p.MaxHp == maxHp ? -1 : maxHp;
+        return -1;
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -888,9 +907,10 @@ public sealed class RecordingBuilder
     /// ticked on had before it when the game side read it (<paramref name="hpBefore"/>, −1 not; kept in
     /// the row, <c>combat.tick.h</c>: a HoT's overheal is measured against it). A damage tick on a party
     /// member with its status known can be what killed them (<see cref="DeathEvent.ByStatus"/>): one as
-    /// big as the HP they had could kill.
+    /// big as the HP they had could kill. A HoT's <paramref name="maxHp"/> is its target's max HP as it ticked (−1 not read), kept
+    /// where it isn't their max HP as the pull began (<c>m</c>, since 0.11.6).
     /// </summary>
-    public void CombatTick(double t, int on, int source, uint status, long amount, bool heal, long hpBefore = -1)
+    public void CombatTick(double t, int on, int source, uint status, long amount, bool heal, long hpBefore = -1, long maxHp = -1)
     {
         if (on == 0 || amount <= 0) return;
         if (!heal && on <= 100 && status != 0 && partyIds.ContainsValue(on))
@@ -900,7 +920,7 @@ public sealed class RecordingBuilder
         }
         if (combat.Ticks.Count >= CombatLog.MaxRows) return;
         if (status != 0) RememberStatus(status);
-        combat.Ticks.Add(new TickRow(t, on, source, status, amount, heal, hpBefore < 0 ? -1 : hpBefore));
+        combat.Ticks.Add(new TickRow(t, on, source, status, amount, heal, hpBefore < 0 ? -1 : hpBefore, heal ? MaxHpIfChanged(on, maxHp) : -1));
     }
 
     /// <summary>A party member began a cast (back-dated to when it began): known as finished when their action goes off, cancelled otherwise.</summary>

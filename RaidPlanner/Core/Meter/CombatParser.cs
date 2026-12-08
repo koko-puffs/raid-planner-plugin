@@ -421,9 +421,11 @@ public sealed class CombatParser
                     Anomalies++;
                     return;
                 }
-                // On an enemy it's never the party's healing, but it isn't nonsense either: an enemy
-                // that absorbs an element (as some of Eureka's do) is healed by the party's attacks.
-                if (recipientHostile && !recipientParty) return;
+                // Healing is what lands on the party: a heal on anyone else (another alliance's player, an NPC ally,
+                // a pet) isn't kept, as the summary and the site count it (since 0.11.6; before, the meter counted it
+                // and the site didn't). On an enemy it was never the party's healing, but it isn't nonsense either: an
+                // enemy that absorbs an element (as some of Eureka's do) is healed by the party's attacks.
+                if (!recipientParty) return;
                 if (d.Crit) flags |= FxFlags.Crit;
                 Emit(new PartyEffect(b.T, b.Action, from, origin, recipient, FxKind.Heal, flags, d.Amount, hp, max, 0, recipientParty, false));
                 return;
@@ -486,9 +488,10 @@ public sealed class CombatParser
         // One naming another player (outside the party: an open-world mob) is never the party's.
         if (!heal && !targetParty && (member != 0 || source == 0) && (status == 0 || member == 0))
             n = Share(t, target, status, amount, member);
-        if (n == 0 && member != 0 && (heal || !targetParty))
+        if (n == 0 && member != 0 && heal == targetParty)
         {
-            // A party member's DoT on an enemy, or their HoT on anyone (a damage tick on the party from the party isn't kept).
+            // A party member's DoT on an enemy, or their HoT on the party (a damage tick on the party from the party isn't kept;
+            // a HoT on anyone else isn't the party's healing, since 0.11.6).
             var (s, action) = status != 0 ? (status, ActionFor(target, status, member)) : LatestDot(target, member, t);
             shares[n++] = new TickShare(member, amount, s, action, false);
         }

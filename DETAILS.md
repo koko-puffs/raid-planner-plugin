@@ -322,7 +322,10 @@ heals with the recipient's HP before, a shield put on, a status put on with noth
 credited to their owner and flagged, a limit break flagged, a reflection credited to the tank it
 came from, a lifesteal on its caster); `tick`, DoT and HoT ticks (on the party, the party's, and on
 an enemy in the recording from no one the game named; another player's on an enemy isn't kept),
-each with the HP before it the hook read (a HoT's target's, a party member's);
+each with the HP before it the hook read (a HoT's target's, a party member's); since 0.11.6 a heal's
+and a HoT's tick's recipient's max HP as it landed, where it wasn't their max HP in the party list (the optional
+column `m` in `fx` and `tick`, −1 elsewhere, written only when a row has one), and no heal or HoT's tick on anyone
+outside the party;
 `cast`, the party's casts; `st`, the statuses the party put on anyone (buffs, DoTs, Reprisal on the
 boss). About 15 to 25 KB a minute in an eight-player raid.
 
@@ -1489,10 +1492,11 @@ and the meter listening, every enemy's four times a second in combat; a DoT is o
 that first has it to the read of its target that no longer does (an enemy out of sight keeps
 its own, for a minute). The summary and the site share a tick by the same rows (`combat.st`), so all
 three agree. Nonsense is dropped and counted: a hit or a heal over five million that isn't a limit
-break. A heal landing on an enemy (a combatant no one owns that
-the game calls hostile) is dropped too, never the party's healing, but isn't nonsense: an enemy that
-absorbs an element (as some of Eureka's do) is healed by the party's attacks. A FATE's escort or a
-quest's ally isn't an enemy, and healing it is healing.
+break. A heal or a HoT's tick landing on anyone outside the party is dropped too (since 0.11.6), never the party's
+healing, but isn't nonsense: an enemy that absorbs an element (as some of Eureka's do) is healed by the party's
+attacks, and another alliance's player, an NPC ally, a FATE's escort or a pet can be healed. Until 0.11.6 the meter
+counted a heal on anyone but an enemy, the summary a heal (not a HoT's tick) on anyone, and the site neither on an NPC:
+healing is now what landed on the party, the same set the site counts damage taken for, in all three.
 
 **Encounters** (`MeterSession`): one starts on the first damage between the party and an enemy, either
 way (a DoT's tick never starts one); in combat before it, the meter is _waiting_. The party's heals,
@@ -1515,14 +1519,20 @@ party's row is the sum of the rows, the limit break's included):
   break's DPS is its ENCDPS. A **share** is their damage over the party's, so the column adds to 100.
   Crit and direct hit rates are shares of their direct hits (the game's tick doesn't say whether it
   crit); the max hit is their biggest single one.
-- **Healing**: what each heal (and HoT tick) restored: the heal less its **overheal**, what went past
+- **Healing**: what each heal (and HoT tick) on a party member restored (one on anyone else isn't counted, since
+  0.11.6): the heal less its **overheal**, what went past
   the HP the target was missing when the heal was announced, or the tick came (it reads a little
   high when a hit is on its way, as ACT's does; the recording keeps a tick's HP, `combat.tick.h`, so
   the summary and the site measure a HoT's tick the same). The HP is read once a message, so since 0.9.0 a second
   heal on the same one in a message (an area attack's lifesteal, a heal from each enemy hit; Clemency on oneself)
   is measured from the HP the earlier ones left, up to their max (`CombatParser`; it's the HP before kept with it,
   `combat.fx` `h`, so the summary and the site measure it the same): before, each was measured from the one reading,
-  and three 5,000 heals on someone missing 6,000 were 15,000 healed. HPS is that over the encounter's length;
+  and three 5,000 heals on someone missing 6,000 were 15,000 healed. What they were missing is from their max HP then,
+  which isn't always their max HP as the pull began (Thrill of Battle raises it, some mechanics lower it): since 0.11.6
+  the recording keeps it beside the HP before where it differs (`combat.fx` and `combat.tick` `m`), so the summary and
+  the site measure against the same max HP as the meter (before, they took the party list's, and a 20,000 heal on a
+  Warrior at 105,000 of 120,000 under Thrill was all overheal there and 15,000 healed in the meter).
+  HPS is that over the encounter's length;
   overheal % is overheal over all healed. Shields aren't healing; lifesteal goes to whoever drew it; MP never. The
   healers' limit break's healing is the limit break's, never the party's (it has no row on the Healing tab, and the
   site leaves it out), so the party's healing is its rows' (since 0.7.4).
@@ -1581,7 +1591,10 @@ bar; none outside a party that fills one.
   the next was credited to barriers long gone); until its first frame reads them, it's the barriers put on. A barrier of no one in the party (or none named) is no
   one's. Never part of Healing (as before, and as the site counts it): it's beside it.
 - **Heals cast** (`MeterProtection.GcdHeals`, `OgcdHeals`): each use of a heal or barrier once, however many it landed on
-  (its effects come at one time), on or off the GCD (`CombatKinds.Gcd`); pets' and the limit break's left out. Each heal's
+  (its effects come at one time), on or off the GCD (`CombatKinds.Gcd`); pets' and the limit break's left out. A heal or
+  barrier that comes back to the user (`FxFlags.Self`) from an action that dealt damage in the same message (Storm's
+  Path's, Bloodwhetting's or Bloodbath's lifesteal on a weaponskill, Holy Spirit's self-cure) isn't a cast: its healing
+  counts (and is self-healing), but until 0.11.6 a Warrior had a "heal cast" for nearly every weaponskill. Each heal's
   casts and overheal are in the Healing breakdown too (`AbilityRow.Casts`, `Over`; a HoT's ticks count as its casts).
 - **Self-healing**: what their heals on themselves put back (the overheal left out): their heals and lifesteal on
   themselves, their HoTs' ticks on themselves; by ability.
@@ -2693,6 +2706,17 @@ entry).
   on Up, Bottom, Lowest first once and looking as it did.
 
 ## Release notes
+
+### 0.11.6
+
+- **Healing counted by one rule everywhere**: healing is what landed on the party. A heal or a HoT on another alliance's
+  player or an NPC ally isn't counted any more (the meter counted both, the pull's summary the heal, the site neither on
+  an NPC). Overheal is measured against the max HP the one healed had then: a pull keeps it beside a heal where it
+  wasn't their max HP as the pull began, so a heal on a Warrior under Thrill of Battle no longer reads as all overheal
+  in the summary and on the site while the meter counted it.
+- **Heals cast leave out lifesteal**: a weaponskill's heal back on its user (Storm's Path, under Bloodwhetting or
+  Bloodbath, Holy Spirit's self-cure) is healing but no longer a heal cast on the Healing tab; a Warrior had one for
+  nearly every weaponskill.
 
 ### 0.11.5
 

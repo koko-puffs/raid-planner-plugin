@@ -9,17 +9,20 @@ namespace RaidPlanner.Core;
 /// <summary>
 /// One of the party's action effects (<c>combat.fx</c>): time, action, origin (party id), recipient (party or actor id, 0 not in the
 /// recording), amount, kind + flags, the recipient's HP before (heals; −1 otherwise); since 0.4.0 a damage effect's bonus % (the
-/// battle log's "(+61%)": positional and combo bonuses; signed, a blocked or parried hit's reduction; the optional column <c>b</c>).
+/// battle log's "(+61%)": positional and combo bonuses; signed, a blocked or parried hit's reduction; the optional column <c>b</c>);
+/// since 0.11.6 a heal's recipient's max HP as it landed, where it wasn't their max HP as the pull began (the party list's: Thrill of
+/// Battle, a max HP down; −1 otherwise; the optional column <c>m</c>, only in a file with one): what its overheal is measured against.
 /// </summary>
-public readonly record struct FxRow(double T, uint Action, int Origin, int Recipient, long Amount, int Kind, long HpBefore, int Bonus = 0);
+public readonly record struct FxRow(double T, uint Action, int Origin, int Recipient, long Amount, int Kind, long HpBefore, int Bonus = 0, long MaxHp = -1);
 
 /// <summary>
 /// A DoT or HoT tick (<c>combat.tick</c>): on whom, credited to whom (a party id; an actor's for an enemy's bleed; 0 when the game
 /// didn't say), the status, the amount, a heal, and (since the alignment round, the optional column <c>h</c>) the HP the one it
 /// ticked on had just before it, as the game side read it (a HoT's target, or a party member; −1 not known): what a HoT's
-/// overheal is measured against, as the meter measures it.
+/// overheal is measured against, as the meter measures it; since 0.11.6 a HoT's target's max HP as it ticked, where it wasn't their
+/// max HP as the pull began (−1 otherwise; the optional column <c>m</c>, as <see cref="FxRow.MaxHp"/>).
 /// </summary>
-public readonly record struct TickRow(double T, int On, int Source, uint Status, long Amount, bool Heal, long HpBefore = -1);
+public readonly record struct TickRow(double T, int On, int Source, uint Status, long Amount, bool Heal, long HpBefore = -1, long MaxHp = -1);
 
 /// <summary>
 /// A party member's cast (<c>combat.cast</c>): when it began, who, the action, its cast time, and whether it was cancelled or
@@ -204,6 +207,8 @@ public sealed class CombatLog
         Column(w, "k", Fx, fx, r => (long)r.Kind);
         Column(w, "h", Fx, fx, r => r.HpBefore);
         if (Extended) Column(w, "b", Fx, fx, r => (long)r.Bonus);
+        // Since 0.11.6, only when a heal's recipient's max HP wasn't the party list's (most pulls have none).
+        if (Fx.Any(r => r.MaxHp > 0)) Column(w, "m", Fx, fx, r => r.MaxHp > 0 ? r.MaxHp : -1L);
         w.WriteEndObject();
 
         if (HasTicks)
@@ -217,6 +222,7 @@ public sealed class CombatLog
             Column(w, "v", Ticks, tick, r => r.Amount);
             Column(w, "heal", Ticks, tick, r => r.Heal ? 1L : 0L);
             Column(w, "h", Ticks, tick, r => r.HpBefore < 0 ? -1L : r.HpBefore);
+            if (Ticks.Any(r => r.MaxHp > 0)) Column(w, "m", Ticks, tick, r => r.MaxHp > 0 ? r.MaxHp : -1L);
             w.WriteEndObject();
         }
 
@@ -360,18 +366,20 @@ public sealed class CombatLog
         {
             var t = Times(fx[0]);
             var bonus = Optional(o["fx"], "b", fx[0].Count);
+            var max = Optional(o["fx"], "m", fx[0].Count);
             for (var i = 0; i < t.Length; i++)
                 c.Fx.Add(new FxRow(t[i], (uint)Math.Clamp(L(fx[1], i), 0, uint.MaxValue), (int)I(fx[2], i), (int)I(fx[3], i), L(fx[4], i), (int)I(fx[5], i), L(fx[6], i),
-                    bonus == null ? 0 : (int)Math.Clamp(L(bonus, i), sbyte.MinValue, sbyte.MaxValue)));
+                    bonus == null ? 0 : (int)Math.Clamp(L(bonus, i), sbyte.MinValue, sbyte.MaxValue), max == null ? -1 : Hp(max, i)));
         }
         if (Table(o["tick"], out var tick, "t", "on", "src", "s", "v", "heal"))
         {
             var t = Times(tick[0]);
             // `h` is optional (a file from before the alignment round has none): −1 where it's missing or not as long.
             var h = o["tick"]!["h"] is JsonArray hp && hp.Count == tick[0].Count ? hp : null;
+            var max = Optional(o["tick"], "m", tick[0].Count);
             for (var i = 0; i < t.Length; i++)
                 c.Ticks.Add(new TickRow(t[i], (int)I(tick[1], i), (int)I(tick[2], i), (uint)Math.Clamp(L(tick[3], i), 0, uint.MaxValue), L(tick[4], i), L(tick[5], i) != 0,
-                    h == null ? -1 : Hp(h, i)));
+                    h == null ? -1 : Hp(h, i), max == null ? -1 : Hp(max, i)));
         }
         if (Table(o["cast"], out var cast, "t", "src", "a", "dur", "x"))
         {

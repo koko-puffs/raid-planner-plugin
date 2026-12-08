@@ -8,7 +8,7 @@ namespace RaidPlanner.Core;
 /// pull's start): the party's effects, their casts finishing, and ticks (on the party; the party's; and
 /// on an enemy in the recording from no one the game named; another player's on an enemy isn't kept),
 /// each tick with the HP before it that the game side read (a HoT's target's, a party member's; −1
-/// otherwise). The game side (<c>Game/FightRecorder</c>) registers it with the parser while a pull is
+/// otherwise; since 0.11.6 a heal's and a HoT's with the max HP read beside it). The game side (<c>Game/FightRecorder</c>) registers it with the parser while a pull is
 /// recorded, next to the meter's session; game-free, so the tests feed it as the game does. Since 0.4.0
 /// also every action and item the party uses (<c>combat.use</c>, <c>combat.area</c>) and a damage effect's bonus %.
 /// </summary>
@@ -35,7 +35,7 @@ public sealed class RecordingSink : ICombatSink
         if (builder() is not { } b || b.PartyId(e.Member) is not { } origin) return;
         var kind = (int)e.Kind | (int)e.Flags;
         b.CombatFx(e.T - pullStart(), e.Action, origin, b.Who(e.Recipient), e.Amount, kind, e.Kind == FxKind.Heal ? e.HpBefore : -1,
-            e.Kind == FxKind.Damage ? e.Bonus : 0);
+            e.Kind == FxKind.Damage ? e.Bonus : 0, e.Kind == FxKind.Heal ? e.MaxHp : -1);
     }
 
     /// <summary>A party member's action or item (since 0.4.0): a <c>use</c> row, and an <c>area</c> row for one placed on the ground.</summary>
@@ -62,6 +62,6 @@ public sealed class RecordingSink : ICombatSink
         else if (e.TargetParty) src = e.Source == 0 ? 0 : b.KnownActor(e.Source) ?? 0;
         else if (e.Source == 0) src = 0;
         else return; // someone else's DoT on an enemy
-        b.CombatTick(e.T - pullStart(), on, src, e.Status, e.Amount, e.Heal, e.HpBefore);
+        b.CombatTick(e.T - pullStart(), on, src, e.Status, e.Amount, e.Heal, e.HpBefore, e.Heal ? e.MaxHp : -1);
     }
 }

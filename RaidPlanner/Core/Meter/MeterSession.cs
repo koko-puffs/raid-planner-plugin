@@ -738,6 +738,9 @@ public sealed class MeterSession : IMeterSource, ICombatSink
         public int GcdHeals;
         public int OgcdHeals;
         public (uint Action, double T) LastHealCast = (0, double.NaN);
+
+        /// <summary>Their last damage effect's action and time (since 0.11.6): a heal back on them in the same message rode on it.</summary>
+        public (uint Action, double T) LastDamage = (0, double.NaN);
         public readonly List<(uint Status, uint By, double T)> ShieldsPut = new();
         public double Held;
         public double Covered;
@@ -1331,6 +1334,7 @@ public sealed class MeterSession : IMeterSource, ICombatSink
                     Damage(e.T, e.Amount);
                     Enemies.Add(e.Recipient);
                     LastEvent = Math.Max(LastEvent, e.T);
+                    m.LastDamage = (e.Action, e.T);
                     break;
                 case FxKind.Heal:
                     Tally.Heal(m.Id, e.Action, e.Amount, e.Overheal, e.Flags);
@@ -1361,11 +1365,14 @@ public sealed class MeterSession : IMeterSource, ICombatSink
 
         /// <summary>
         /// A heal or barrier cast (since 0.9.0): each use once (its effects on every target come at one time), by its ability, and,
-        /// not a pet's, on or off the GCD. The limit break's isn't anyone's.
+        /// not a pet's, on or off the GCD. The limit break's isn't anyone's. Since 0.11.6 a heal or barrier that came back to the
+        /// user (<see cref="FxFlags.Self"/>) from an action that dealt damage in the same message (its damage comes first: a
+        /// weaponskill's lifesteal under Bloodwhetting or Bloodbath, Storm's Path's, Holy Spirit's self-cure) isn't a cast either.
         /// </summary>
         private static void HealCast(Member m, in PartyEffect e, MeterSession s)
         {
             if ((e.Flags & FxFlags.LimitBreak) != 0 || e.Action == 0) return;
+            if ((e.Flags & FxFlags.Self) != 0 && m.LastDamage.Action == e.Action && Math.Abs(m.LastDamage.T - e.T) < 1e-6) return;
             if (m.LastHealCast.Action == e.Action && Math.Abs(m.LastHealCast.T - e.T) < 1e-6) return;
             m.LastHealCast = (e.Action, e.T);
             var pet = (e.Flags & FxFlags.Pet) != 0;

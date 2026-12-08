@@ -207,7 +207,7 @@ public static class PullStats
 
     /// <summary>
     /// The party's numbers for the pull, as the meter adds them up: each member's damage (their pets'
-    /// and their DoTs' included; the limit break apart), healing that landed and overheal, damage
+    /// and their DoTs' included; the limit break apart), healing that landed on the party and overheal, damage
     /// taken (enemy hits and bleeds), crits and direct hits, and active time. The game's one damage tick for all the DoTs
     /// on an enemy (no status, whoever it names) is split between the party's DoTs on it then (<paramref name="isDot"/>) by
     /// their weights (<see cref="CombatLists.DotWeight"/>, <see cref="CombatLists.Split"/>), as the site's numbers split it.
@@ -262,7 +262,11 @@ public static class PullStats
                         Fought(f.T, false);
                         break;
                     case FxKind.Heal:
-                        var max = maxHp.TryGetValue(f.Recipient, out var m) ? m : 0;
+                        // Healing is what landed on the party (since 0.11.6, as the meter and the site count it: a heal on
+                        // another alliance's player or an NPC ally isn't), its overheal against the max HP they had then
+                        // (the row's, where it wasn't the party list's).
+                        if (!party.Contains(f.Recipient)) break;
+                        var max = f.MaxHp > 0 ? f.MaxHp : maxHp.TryGetValue(f.Recipient, out var m) ? m : 0;
                         tally.Heal(f.Origin, f.Action, f.Amount, PartyEffect.Over(f.Amount, f.HpBefore, max), flags);
                         break;
                     case FxKind.Shield:
@@ -315,7 +319,7 @@ public static class PullStats
                     {
                         // A HoT's overheal against the HP the game side read as it ticked (as the meter does); a file
                         // from before that was kept has only the frames' (the last before it).
-                        var max = maxHp.TryGetValue(tick.On, out var m) ? m : 0;
+                        var max = tick.MaxHp > 0 ? tick.MaxHp : maxHp.TryGetValue(tick.On, out var m) ? m : 0;
                         var before = tick.HpBefore >= 0 ? tick.HpBefore : hpAt(tick.On, tick.T);
                         tally.Heal(tick.Source, 0, tick.Amount, PartyEffect.Over(tick.Amount, before, max), FxFlags.None, true, tick.Status);
                     }
