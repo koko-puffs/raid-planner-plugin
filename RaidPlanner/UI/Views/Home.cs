@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
 using System.Numerics;
+using System.Threading;
 using Dalamud.Bindings.ImGui;
 using RaidPlanner.Core;
 using RaidPlanner.UI.Model;
@@ -21,9 +21,6 @@ namespace RaidPlanner.UI;
 /// </summary>
 public sealed partial class MainWindow
 {
-    /// <summary>The night's earlier pulls Home shows (the rest are in the Pulls tab).</summary>
-    private const int EarlierShown = 5;
-
     /// <summary>The duty the status card (or the recording card) already names, so the latest pull doesn't say it again.</summary>
     private string? DutyShown => recorder.Current?.Duty.Name ?? recorder.DutyHere?.Name;
 
@@ -53,7 +50,7 @@ public sealed partial class MainWindow
             {
                 Kit.Gap(22);
                 DrawLatest(all[0]);
-                DrawTonight(all);
+                DrawTonight();
             }
         }
         Frame.EndBody();
@@ -193,8 +190,19 @@ public sealed partial class MainWindow
     // The pull being recorded.
 
     /// <summary>The longest kept pull of a duty (what the recording's cast bar runs to with no plan), by name.</summary>
-    private double LongestHere(string duty) =>
-        store.All.Where(p => string.Equals(p.Duty, duty, StringComparison.OrdinalIgnoreCase)).Select(p => p.Duration).DefaultIfEmpty(0).Max();
+    private double LongestHere(string duty)
+    {
+        // A plain loop, as Enumerable.Max had it (a NaN counts below any number; none is 0): the card is drawn while you fight (WindowRulesTests).
+        var longest = 0.0;
+        var any = false;
+        foreach (var p in store.All)
+        {
+            if (!string.Equals(p.Duty, duty, StringComparison.OrdinalIgnoreCase)) continue;
+            if (!any || double.IsNaN(longest) || p.Duration > longest) longest = p.Duration;
+            any = true;
+        }
+        return longest;
+    }
 
     /// <summary>
     /// The ember card: the beating dot and "Recording pull 13" in ember mono capitals, Stop and keep it in the danger
@@ -287,20 +295,6 @@ public sealed partial class MainWindow
 
     private static string Capital(string s) => s.Length > 0 ? char.ToUpperInvariant(s[0]) + s[1..] : s;
 
-    /// <summary>The pull before this one in the same duty, kept, from the same night (what "2 seconds further than pull 11" is against).</summary>
-    private RecordingInfo? Before(RecordingInfo info)
-    {
-        var all = store.All;
-        var i = all.ToList().FindIndex(x => string.Equals(x.File, info.File, StringComparison.OrdinalIgnoreCase));
-        for (var j = i + 1; i >= 0 && j < all.Count; j++)
-        {
-            var o = all[j];
-            if (info.RecordedAt - o.RecordedAt > TimeSpan.FromHours(12)) return null;
-            if (string.Equals(o.Duty, info.Duty, StringComparison.OrdinalIgnoreCase)) return o;
-        }
-        return null;
-    }
-
     /// <summary>A sentence as runs: its words at 13px in the text colour, the part to see in white 600.</summary>
     private static Run[] Runs(IReadOnlyList<Said> said, Vector4? color = null)
     {
@@ -379,97 +373,65 @@ public sealed partial class MainWindow
     }
 
     // ---------------------------------------------------------------------------------------------
-    // Tonight.
+    // Tonight, the Pulls tab's rows, and pull numbers (0.9.1: by night, as the site says them: "Pull 17" is the 17th pull of
+    // that fight that night). Worked out once a list and kept between frames (0.11.8: UI/Model/PullList.cs).
 
-    /// <summary>The local times of the kept pulls (the list's order), for grouping by night.</summary>
-    private static List<DateTime> LocalTimes(IReadOnlyList<RecordingInfo> all) => all.Select(i => i.RecordedAt.ToLocalTime().DateTime).ToList();
+    private PullList keptPulls = PullList.Empty;
+    private readonly PullRowsCache pullRows = new();
+    private Func<RecordingInfo, string?>? whereOf;
 
-    // ---------------------------------------------------------------------------------------------
-    // Pull numbers (0.9.1): by night, as the site says them ("Pull 17" is the 17th pull of that fight that night).
-
-    private IReadOnlyList<RecordingInfo>? numberedFor;
-    private List<(DateTime Local, string Duty)> numberedPulls = new();
-    private readonly Dictionary<string, int> pullNumbers = new(StringComparer.OrdinalIgnoreCase);
-
-    /// <summary>The kept pulls' numbers, worked out again when the list changes (it's a new list then).</summary>
-    private void NumberPulls()
+    /// <summary>The kept pulls counted (places, numbers by night), again when the list changes (it's a new list then).</summary>
+    private PullList KeptPulls()
     {
         var all = store.All;
-        if (ReferenceEquals(all, numberedFor)) return;
-        numberedFor = all;
-        numberedPulls = all.Select(i => (i.RecordedAt.ToLocalTime().DateTime, i.Duty)).ToList();
-        var n = PullNights.Numbers(numberedPulls);
-        pullNumbers.Clear();
-        for (var i = 0; i < all.Count; i++) pullNumbers[all[i].File] = n[i];
+        if (!ReferenceEquals(all, keptPulls.All)) keptPulls = new PullList(all);
+        return keptPulls;
+    }
+
+    /// <summary>The lists' rows in words: kept between frames, made again when the pulls, their facts, the upload or the clock's words change.</summary>
+    private PullRows PullRowsNow()
+    {
+        var facts = new PullRowFacts(Volatile.Read(ref gistsRead), Linked, config.Version, config.UploadLogs, config.UploadSince);
+        return pullRows.Get(KeptPulls(), facts, DateTimeOffset.Now, whereOf ??= info => PullGist.Where(GistOf(info, false)));
     }
 
     /// <summary>A kept pull's number: its place in its night of its duty (<see cref="PullNights.Numbers"/>).</summary>
-    internal int PullNo(RecordingInfo info)
-    {
-        NumberPulls();
-        return pullNumbers.TryGetValue(info.File, out var no) ? no : Math.Max(1, info.Pull);
-    }
+    internal int PullNo(RecordingInfo info) => KeptPulls().Number(info);
 
     /// <summary>The number of a pull of <paramref name="duty"/> beginning at <paramref name="at"/> (being recorded, or the next): its night's kept pulls of it, and one.</summary>
-    internal int PullNoAt(string duty, DateTimeOffset at)
-    {
-        NumberPulls();
-        return PullNights.Next(numberedPulls, duty, at.ToLocalTime().DateTime);
-    }
+    internal int PullNoAt(string duty, DateTimeOffset at) => KeptPulls().NextNumber(duty, at);
 
-    /// <summary>A pull's row's words: its number, length, how long ago and where it ended, its outcome, uploaded or waiting.</summary>
-    private Kit.PullLine LineOf(RecordingInfo info, bool best, string? dutyShown, bool wantGist)
+    /// <summary>A night's pulls as rows in a slab; a row opens its pull. Its facts are read only for rows in view.</summary>
+    private void DrawPullRows(PullNightRows night)
     {
-        var (tag, kind) = OutcomeTag(info.Outcome);
-        var now = DateTimeOffset.Now;
-        var gist = GistOf(info, wantGist);
-        var sub = Format.Ago(info.RecordedAt, now);
-        if (PullGist.Where(gist) is { } where) sub += $" · {where}";
-        if (!string.Equals(info.Duty, dutyShown, StringComparison.OrdinalIgnoreCase)) sub = $"{info.Duty} · {sub}";
-        var sent = (store.Find(info.File)?.SentId ?? info.SentId) != null;
-        string? waiting = null;
-        if (!sent && Linked && config.UploadPrefsNow().Wants(info)) waiting = "waiting";
-        return new Kit.PullLine(PullNo(info).ToString(CultureInfo.InvariantCulture), Format.Clock(info.Duration), sub, tag, kind, sent, waiting, best);
-    }
-
-    /// <summary>Pulls as rows in a slab; a row opens its pull. Its facts are read only for rows in view.</summary>
-    private void DrawPullRows(string id, IReadOnlyList<RecordingInfo> rows, ISet<string> best, string? dutyShown)
-    {
-        Kit.BeginPanel(id, 0, 0, 0);
+        Kit.BeginPanel(night.RowsId, 0, 0, 0);
         var top = ImGui.GetWindowPos().Y;
         var bottom = top + ImGui.GetWindowHeight();
+        var rows = night.Rows;
         for (var i = 0; i < rows.Count; i++)
         {
-            var info = rows[i];
+            var row = rows[i];
             var y = Kit.At.Y;
-            var visible = y + Kit.PullRowH > top && y < bottom;
-            if (Kit.PullListRow($"{id}-{info.File}", LineOf(info, best.Contains(info.File), dutyShown, visible), i == 0)) Later(() => ShowPull(info));
+            if (y + Kit.PullRowH > top && y < bottom) GistOf(row.Info);
+            var (tag, kind) = OutcomeTag(row.Outcome);
+            var line = new Kit.PullLine(row.Number, row.Length, row.Sub, tag, kind, row.Uploaded, row.Waiting, row.Best);
+            if (Kit.PullListRow(row.Id, line, i == 0))
+            {
+                var info = row.Info;
+                Later(() => ShowPull(info));
+            }
         }
         Kit.EndPanel();
     }
 
     /// <summary>The night's earlier pulls (up to five), its name and count, and All pulls.</summary>
-    private void DrawTonight(IReadOnlyList<RecordingInfo> all)
+    private void DrawTonight()
     {
-        if (all.Count < 2) return;
-        var nights = PullNights.Group(LocalTimes(all), DateTime.Now);
-        var night = nights.FirstOrDefault(n => n.Items.Contains(1));
-        if (night == null) return;
-        var rows = night.Items.Where(i => i > 0).Take(EarlierShown).Select(i => all[i]).ToList();
-        if (rows.Count == 0) return;
+        if (PullRowsNow().Tonight is not { } night) return;
         Kit.Gap(22);
-        if (Kit.Section("##home-all", night.Label, Words.Count(night.Items.Count, "pull"), "All pulls")) Later(ShowPulls);
+        if (Kit.Section(night.HeadId, night.Label, night.Count, "All pulls")) Later(ShowPulls);
         Kit.Gap(10);
-        var best = BestOf(all, night);
-        DrawPullRows("##tonight", rows, best, all[0].Duty);
-    }
-
-    /// <summary>A night's best pull in each duty (by file).</summary>
-    private static HashSet<string> BestOf(IReadOnlyList<RecordingInfo> all, PullNight night)
-    {
-        var items = night.Items.Select(i => all[i]).ToList();
-        var best = PullNights.Best(items.Select(i => (i.Duty, i.Duration, i.Outcome)).ToList());
-        return best.Select(i => items[i].File).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        DrawPullRows(night);
     }
 
     // ---------------------------------------------------------------------------------------------

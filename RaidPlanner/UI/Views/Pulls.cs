@@ -25,6 +25,16 @@ public sealed partial class MainWindow
     private readonly ConcurrentDictionary<string, RecordingInfo> gistsWanted = new(StringComparer.OrdinalIgnoreCase);
     private int gistsReading;
 
+    /// <summary>Bumped after each pull's facts are kept, so the lists' rows say them (<see cref="PullRowFacts.Gists"/>).</summary>
+    private int gistsRead;
+
+    /// <summary>A pull's facts kept (from a worker), then the lists told.</summary>
+    private void KeepGist(string file, GistState gist)
+    {
+        gists[file] = gist;
+        Interlocked.Increment(ref gistsRead);
+    }
+
     /// <summary>
     /// A kept pull's facts, if read; otherwise asks for them (with <paramref name="want"/>), read on a worker one file
     /// at a time, never while a pull is recorded or followed (its reads would cost the game a frame).
@@ -51,12 +61,12 @@ public sealed partial class MainWindow
                 try
                 {
                     var r = store.Read(info);
-                    gists[file] = new GistState(PullGist.Of(r, PullView.Build(r)));
+                    KeepGist(file, new GistState(PullGist.Of(r, PullView.Build(r))));
                 }
                 catch (Exception ex)
                 {
                     Services.Log.Warning(ex, "Raid Codex couldn't read a pull's facts");
-                    gists[file] = new GistState(null);
+                    KeepGist(file, new GistState(null));
                 }
             }
         }
@@ -80,17 +90,15 @@ public sealed partial class MainWindow
             return;
         }
         Txt.Para(new[] { Run.Note($"Every pull kept on this PC, the newest first. Past {config.Keep}, the oldest go, those on your Raid Codex first.") }, 19.5f);
-        var nights = PullNights.Group(LocalTimes(all), DateTime.Now);
-        foreach (var night in nights)
+        var nights = PullRowsNow().Nights;
+        for (var n = 0; n < nights.Count; n++)
         {
+            var night = nights[n];
             Kit.Gap(18);
             // A night's head as a panel's title ("Tonight", its count faint after it), as the site heads its groups.
-            Kit.Section($"##night-head-{night.Key:yyyyMMdd}", night.Label, Words.Count(night.Items.Count, "pull"));
+            Kit.Section(night.HeadId, night.Label, night.Count);
             Kit.Gap(10);
-            var rows = night.Items.Select(i => all[i]).ToList();
-            // The duty most of the night was in isn't said on each row; another is.
-            var main = rows.GroupBy(r => r.Duty, StringComparer.OrdinalIgnoreCase).OrderByDescending(g => g.Count()).First().Key;
-            DrawPullRows($"##night-{night.Key:yyyyMMdd}", rows, BestOf(all, night), main);
+            DrawPullRows(night);
         }
         Frame.EndBody();
     }
