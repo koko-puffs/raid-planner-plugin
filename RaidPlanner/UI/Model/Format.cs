@@ -154,16 +154,19 @@ public static class Format
     }
 
     /// <summary>
-    /// A day and time for an eyebrow: "tonight 23:42" (today from 17:00), "today 14:02", "yesterday
-    /// 23:42", "Mon 21:04" this week, "2 Nov 21:04" this year, "2 Nov 2025" before.
+    /// A day and time for an eyebrow: "tonight 23:42" and "today 14:02" in this night (<see cref="PullNights.Word"/>: from
+    /// 17:00, and past midnight until 6:00, it's tonight), "yesterday 23:42", "Mon 21:04" this week, "2 Nov 21:04" this
+    /// year, "2 Nov 2025" before.
     /// </summary>
     public static string Day(DateTimeOffset at, DateTimeOffset now)
     {
         var local = at.ToLocalTime();
-        var today = now.ToLocalTime().Date;
+        var nowLocal = now.ToLocalTime();
+        var today = nowLocal.Date;
         var day = local.Date;
         var time = local.ToString("HH:mm", En);
-        if (day == today) return local.Hour >= 17 ? $"tonight {time}" : $"today {time}";
+        if (PullNights.KeyOf(local.DateTime) == PullNights.KeyOf(nowLocal.DateTime)) return $"{PullNights.Word(local.DateTime).ToLowerInvariant()} {time}";
+        if (day == today) return $"today {time}";
         if (day == today.AddDays(-1)) return $"yesterday {time}";
         if (day > today.AddDays(-7) && day < today) return $"{local.ToString("ddd", En)} {time}";
         if (day.Year == today.Year) return $"{local.ToString("d MMM", En)} {time}";
@@ -176,28 +179,6 @@ public static class Format
         var ago = Ago(at, now);
         if (ago == "yesterday") ago = $"yesterday at {at.ToLocalTime().ToString("HH:mm", En)}";
         return $"Sent {ago}.";
-    }
-
-    /// <summary>
-    /// The aside on a list of pulls: "Tonight · 10" when they're all from this evening (from 17:00),
-    /// "Today · 10" when all from today, else "10 pulls".
-    /// </summary>
-    public static string PullsAside(IReadOnlyList<DateTimeOffset> times, DateTimeOffset now)
-    {
-        var n = times.Count;
-        if (n == 0) return "No pulls";
-        var today = now.ToLocalTime().Date;
-        var allToday = true;
-        var allEvening = true;
-        foreach (var t in times)
-        {
-            var l = t.ToLocalTime();
-            if (l.Date != today) allToday = allEvening = false;
-            else if (l.Hour < 17) allEvening = false;
-        }
-        if (allEvening) return $"Tonight · {n}";
-        if (allToday) return $"Today · {n}";
-        return n == 1 ? "1 pull" : $"{Thousands(n)} pulls";
     }
 
     /// <summary>A step's number for an eyebrow, two figures at least: "04", "13", "120".</summary>

@@ -287,7 +287,7 @@ public sealed partial class MeterWindow
                 if (here.Count > 0)
                 {
                     Kit.MenuRule(w);
-                    Kit.MenuEyebrow($"{(DateTime.Now.Hour >= 17 ? "Tonight" : "Today")} · {here[0].Fight.Duty}", w);
+                    Kit.MenuEyebrow($"{PullNights.Word(DateTime.Now)} · {here[0].Fight.Duty}", w);
                     foreach (var r in here) PickRow(dl, r, w);
                 }
                 if (others.Count > 0)

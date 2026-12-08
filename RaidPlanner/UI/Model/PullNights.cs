@@ -30,6 +30,13 @@ public static class PullNights
 
     private static bool InEvening(DateTime local) => local.Hour >= Evening || local.Hour < Morning;
 
+    /// <summary>
+    /// What the night or day <paramref name="local"/> is in is called from inside it: "Tonight" from 17:00 until 6:00,
+    /// else "Today" (0.11.8: the one rule for the Pulls tab's heads, the meters' pull menus and <see cref="Format.Day"/>;
+    /// at 00:30 it's still "Tonight").
+    /// </summary>
+    public static string Word(DateTime local) => InEvening(local) ? "Tonight" : "Today";
+
     /// <summary>What a night is called, seen from <paramref name="nowLocal"/>.</summary>
     public static string Label(DateTime key, bool evening, DateTime nowLocal)
     {

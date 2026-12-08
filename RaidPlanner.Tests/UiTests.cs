@@ -85,13 +85,25 @@ public class UiFormatTests
     }
 
     [Fact]
-    public void Pulls_aside()
+    public void Tonight_is_one_rule_past_midnight()
     {
-        var now = new DateTimeOffset(new DateTime(2026, 11, 11, 23, 45, 0, DateTimeKind.Local));
-        Assert.Equal("Tonight · 2", Format.PullsAside(new[] { now.AddMinutes(-10), now.AddMinutes(-30) }, now));
-        Assert.Equal("Today · 2", Format.PullsAside(new[] { now.AddMinutes(-10), now.AddHours(-10) }, now));
-        Assert.Equal("2 pulls", Format.PullsAside(new[] { now.AddMinutes(-10), now.AddDays(-2) }, now));
-        Assert.Equal("1 pull", Format.PullsAside(new[] { now.AddDays(-3) }, now));
+        // 0.11.8: at 00:30 the Pulls tab heads the night "Tonight"; the meters' pull menus and the eyebrows said "Today".
+        var now = new DateTime(2026, 11, 12, 0, 30, 0, DateTimeKind.Local);
+        var nowOffset = new DateTimeOffset(now);
+        Assert.Equal("Tonight", PullNights.Word(now));
+        Assert.Equal("Tonight", PullNights.Word(new DateTime(2026, 11, 11, 17, 0, 0, DateTimeKind.Local)));
+        Assert.Equal("Today", PullNights.Word(new DateTime(2026, 11, 12, 6, 0, 0, DateTimeKind.Local)));
+        Assert.Equal("Today", PullNights.Word(new DateTime(2026, 11, 11, 16, 59, 0, DateTimeKind.Local)));
+        var heads = PullNights.Group(new[] { now.AddMinutes(-10), now.AddHours(-1) }, now);
+        Assert.Equal(PullNights.Word(now), heads[0].Label);
+        // A pull before midnight and one after, seen at 00:30: both tonight, as the Pulls tab has them.
+        Assert.Equal("tonight 23:30", Format.Day(nowOffset.AddHours(-1), nowOffset));
+        Assert.Equal("tonight 00:20", Format.Day(nowOffset.AddMinutes(-10), nowOffset));
+        Assert.Equal("today 14:02", Format.Day(new DateTimeOffset(new DateTime(2026, 11, 11, 14, 2, 0, DateTimeKind.Local)), nowOffset));
+        // The morning after: the night's pulls are yesterday's (before midnight) and today's (after) by the clock.
+        var morning = new DateTimeOffset(new DateTime(2026, 11, 12, 10, 0, 0, DateTimeKind.Local));
+        Assert.Equal("yesterday 23:30", Format.Day(nowOffset.AddHours(-1), morning));
+        Assert.Equal("today 00:20", Format.Day(nowOffset.AddMinutes(-10), morning));
     }
 
     [Fact]
@@ -266,9 +278,17 @@ public class StatesTests
     [InlineData("The pull couldn't be written down to send.", false, SendFix.SaveFile)]
     [InlineData("The pull's file couldn't be read.", false, SendFix.SaveFile)]
     [InlineData("Something went wrong sending it (see /xllog).", false, SendFix.TryAgain)]
-    [InlineData("Stopped.", false, SendFix.Stopped)]
     public void Every_failure_has_its_one_thing_to_do(string why, bool token, SendFix fix) =>
         Assert.Equal(fix, SendFailure.Of(new SendResult(null, why, token)).Fix);
+
+    [Fact]
+    public void A_stopped_send_is_told_by_its_flag()
+    {
+        // 0.11.8: by SendResult.Stopped, not by its words ("Stopped.").
+        Assert.True(SendResult.WasStopped.Stopped);
+        Assert.Equal(SendFix.Stopped, SendFailure.Of(SendResult.WasStopped).Fix);
+        Assert.Equal(string.Empty, SendFailure.Of(SendResult.WasStopped).Text);
+    }
 
     [Fact]
     public void Failures_are_said_plainly()
