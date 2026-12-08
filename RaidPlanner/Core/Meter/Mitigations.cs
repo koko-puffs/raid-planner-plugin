@@ -84,12 +84,12 @@ public static class Mitigations
         P("Third Eye", false, "SAM", "Third Eye", "Tengentsu"),
         P("Riddle of Earth", false, "MNK"),
 
-        // The party's, from its members.
+        // The party's, from its members. Not Nature's Minne (0.11.8): it raises the healing taken, it lowers no damage (the site's
+        // a heal too), so a hit under it alone isn't "Mitigated" and a death recap doesn't say it was up.
         Party("Passage of Arms", "PLD", "Passage of Arms", "Arms Up"),
         Party("Dark Missionary", "DRK"),
         Party("Heart of Light", "GNB"),
         Party("Troubadour", "BRD"),
-        Party("Nature's Minne", "BRD"),
         Party("Tactician", "MCH"),
         Party("Shield Samba", "DNC"),
         Party("Magick Barrier", "RDM"),

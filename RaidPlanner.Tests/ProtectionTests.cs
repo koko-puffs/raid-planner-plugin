@@ -111,6 +111,9 @@ public class ProtectionTests
         Assert.Equal(MitigationKind.Invulnerable, CombatLists.MitigationOf("Living Dead"));
         Assert.Equal(MitigationKind.Mitigation, CombatLists.MitigationOf("Great Nebula"));
         Assert.Equal(MitigationKind.None, CombatLists.MitigationOf("Regen"));
+        // Nature's Minne raises healing taken: no mitigation, as the site has it (a heal).
+        Assert.Equal(MitigationKind.None, CombatLists.MitigationOf("Nature's Minne"));
+        Assert.Equal(0UL, Mitigations.Mask("Nature's Minne"));
     }
 
     [Fact]
