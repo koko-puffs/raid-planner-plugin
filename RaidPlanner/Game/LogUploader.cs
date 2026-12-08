@@ -30,6 +30,7 @@ public sealed class LogUploader : IDisposable
     private readonly SiteSession site;
     private readonly string version;
     private readonly UploadQueue queue = new();
+    /// <summary>The summaries by file, filled on the saving worker (<see cref="FightRecorder.SummaryForUpload"/>): under its own lock.</summary>
     private readonly Dictionary<string, string> summaries = new(StringComparer.OrdinalIgnoreCase);
     private readonly Queue<string> summaryOrder = new();
     private readonly Every every = new(250);
@@ -57,7 +58,7 @@ public sealed class LogUploader : IDisposable
         lastToken = site.Token;
         linked = SiteLink.LooksRight(lastToken);
         store.Waiting = Waits;
-        recorder.Summarised += OnSummarised;
+        recorder.SummaryForUpload += OnSummarised;
         Services.Framework.Update += OnUpdate;
     }
 
@@ -109,12 +110,26 @@ public sealed class LogUploader : IDisposable
         stopTold = false;
     }
 
+    /// <summary>A kept pull's summary, on the saving worker before the store lists the pull (since 0.11.6).</summary>
     private void OnSummarised(RecordingInfo info, string summary)
     {
-        if (summaries.ContainsKey(info.File)) return;
-        summaries[info.File] = summary;
-        summaryOrder.Enqueue(info.File);
-        while (summaryOrder.Count > SummariesKept) summaries.Remove(summaryOrder.Dequeue());
+        lock (summaries)
+        {
+            if (summaries.ContainsKey(info.File)) return;
+            summaries[info.File] = summary;
+            summaryOrder.Enqueue(info.File);
+            while (summaryOrder.Count > SummariesKept) summaries.Remove(summaryOrder.Dequeue());
+        }
+    }
+
+    private string? SummaryOf(string file)
+    {
+        lock (summaries) return summaries.TryGetValue(file, out var s) ? s : null;
+    }
+
+    private void Forget(string file)
+    {
+        lock (summaries) summaries.Remove(file);
     }
 
     private void OnUpdate(IFramework framework)
@@ -158,7 +173,7 @@ public sealed class LogUploader : IDisposable
         var path = store.PathOf(info);
         var name = info.Name;
         var clientId = SiteLink.ClientId(info.File, info.RecordedAt);
-        summaries.TryGetValue(info.File, out var summary);
+        var summary = SummaryOf(info.File);
         var gen = generation;
         var stop = CancellationTokenSource.CreateLinkedTokenSource(site.Closing);
         sending = stop;
@@ -283,14 +298,14 @@ public sealed class LogUploader : IDisposable
             // pick it again meanwhile (it would be uploaded twice): it waits for the store to show it sent.
             var at = DateTimeOffset.UtcNow;
             MarkOffFramework(info.File, () => store.MarkSent(info, id, at), "mark a pull sent");
-            summaries.Remove(info.File);
+            Forget(info.File);
             Services.Log.Information($"Raid Codex uploaded {info.Name}{(answer.Duplicate ? " (already there)" : "")}{(answer.Thinned ? ", thinned" : "")}");
             return;
         }
         if (mark is { Refused: { } why })
         {
             MarkOffFramework(info.File, () => store.MarkRefused(info, why), "mark a pull refused");
-            summaries.Remove(info.File);
+            Forget(info.File);
             Services.Log.Information($"Raid Codex's upload of {info.Name} was refused: {why}");
             return;
         }
@@ -312,7 +327,7 @@ public sealed class LogUploader : IDisposable
     public void Dispose()
     {
         Services.Framework.Update -= OnUpdate;
-        recorder.Summarised -= OnSummarised;
+        recorder.SummaryForUpload -= OnSummarised;
         store.Waiting = null;
     }
 }

@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
@@ -44,6 +45,35 @@ public class StoreRaceTests : IDisposable
         var again = new RecordingStore(folder);
         again.Load();
         Assert.Equal("6f1c9a52-8a43-4c4e-9d55-9a1f5c3b2a10", again.All[0].SentId);
+    }
+
+    /// <summary>
+    /// 0.11.6: what must reach the uploader before it can take a pull (its summary) is handed over before the store lists the
+    /// pull. Before, the summary came after the listing (and the index forced to disk), and the uploader, looking four times a
+    /// second, could send a long pull with none; the site doesn't make one of its own past 3 MB.
+    /// </summary>
+    [Fact]
+    public void What_must_go_with_a_pull_is_handed_over_before_the_store_lists_it()
+    {
+        var store = new RecordingStore(folder);
+        store.Load();
+        RecordingInfo? told = null;
+        var listedWhenTold = true;
+        var writtenWhenTold = false;
+        var info = store.Save(RecordingTests.Sample(), kept =>
+        {
+            told = kept;
+            listedWhenTold = store.All.Any(i => i.File == kept.File);
+            writtenWhenTold = File.Exists(store.PathOf(kept)) && new FileInfo(store.PathOf(kept)).Length > 0;
+        });
+        Assert.Same(info, told);
+        Assert.False(listedWhenTold);
+        // The file is written by then: an upload started from the listing finds it whole.
+        Assert.True(writtenWhenTold);
+        Assert.Equal(info.File, store.All[0].File);
+        // A listener that throws doesn't cost the pull its place.
+        var second = store.Save(RecordingTests.Sample(), _ => throw new InvalidOperationException("listener"));
+        Assert.Contains(store.All, i => i.File == second.File);
     }
 
     [Fact]

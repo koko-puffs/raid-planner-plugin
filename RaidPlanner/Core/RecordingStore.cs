@@ -247,9 +247,11 @@ public sealed class RecordingStore
     /// <summary>
     /// Keeps a pull: writes its file and puts it first in the list; past <see cref="Keep"/>, the oldest
     /// go (sent ones first). Returns its entry. The file is written outside the lock, so the window
-    /// never waits on the disk.
+    /// never waits on the disk. <paramref name="beforeListed"/> (since 0.11.6) is told its entry once the file is written and
+    /// before <see cref="All"/> lists it, on the saving thread: what must reach the uploader first (the pull's summary), since
+    /// the uploader may take a pull as soon as it's listed.
     /// </summary>
-    public RecordingInfo Save(Recording r)
+    public RecordingInfo Save(Recording r, Action<RecordingInfo>? beforeListed = null)
     {
         var mechanics = r.MechanicCount;
         string file;
@@ -285,6 +287,14 @@ public sealed class RecordingStore
         }
         var info = new RecordingInfo(file, r.Duty.Name, r.Pull, r.RecordedAt, r.Duration, r.Outcome, mechanics, r.PartyPositions,
             PartyCount: r.Party.Count);
+        try
+        {
+            beforeListed?.Invoke(info);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // Never the pull left unlisted for it (the listener logs its own): it's kept, and goes without what it wanted.
+        }
         lock (gate)
         {
             saving.Remove(file);

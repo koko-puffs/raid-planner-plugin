@@ -720,8 +720,11 @@ With _Upload my logs_ on (the default) and linked, every kept pull goes whole to
 `User-Agent: RaidPlanner/<version>`, the body gzipped JSON `{ "v": 1, "clientId", "name", "summary",
 "recording" }`: `clientId` the pull's own (`SiteLink.ClientId`, the one its summary goes to `rp_plugin_pull`
 with, so the site joins them), `name` the pull's (≤ 120), `summary` the summary made as the pull was kept
-(kept in memory for the newest 40; null for one kept before the plugin loaded: the server makes its own
-anyway), `recording` the file as written (copied in unparsed, as a send's). Whole: thinned as a send is
+(kept in memory for the newest 40; null for one kept before the plugin loaded: the server makes its own,
+but only up to 3 MB of recording). Since 0.11.6 the summary reaches the uploader before the store lists the pull
+(`RecordingStore.Save`'s `beforeListed`, `FightRecorder.SummaryForUpload`, on the saving worker): before, it came on the
+framework thread after the listing and the index forced to disk, and the uploader, looking four times a second, could send
+a pull without it, and a long one past 3 MB was stored with no summary at all. `recording` the file as written (copied in unparsed, as a send's). Whole: thinned as a send is
 (`SiteLink.Fit`, the same order) only past 8 MB less 64 KB (`LogUpload.MaxRecording`; the site takes 8 MB
 ungzipped, 10 MB gzipped: its Worker has 128 MB, and a recording read there takes several times its size),
 which no ordinary pull comes near (a ten-minute savage pull is under 1 MB; gzipped, a ten-minute ultimate pull is about
@@ -2709,6 +2712,9 @@ entry).
 
 ### 0.11.6
 
+- **A long pull always uploads with its summary**: the summary reaches the uploader before the pull is listed as kept, so
+  the upload can't start without it. A long pull (past 3 MB, where the site makes none of its own) uploaded without one
+  was stored in your logs with no summary.
 - **Healing counted by one rule everywhere**: healing is what landed on the party. A heal or a HoT on another alliance's
   player or an NPC ally isn't counted any more (the meter counted both, the pull's summary the heal, the site neither on
   an NPC). Overheal is measured against the max HP the one healed had then: a pull keeps it beside a heal where it

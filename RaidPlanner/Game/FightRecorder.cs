@@ -267,6 +267,15 @@ public sealed unsafe class FightRecorder : IDisposable
     /// <summary>A kept pull's summary for the progress tracker (<see cref="PullSummary"/>, as JSON), just after <see cref="Kept"/>.</summary>
     public event Action<RecordingInfo, string>? Summarised;
 
+    /// <summary>
+    /// A kept pull's summary for its upload (since 0.11.6), told on the saving worker once the file is written and before the
+    /// store lists the pull (<see cref="RecordingStore.Save"/>), so an upload never starts without it: a listener must be
+    /// thread-safe. Before, the summary reached the uploader on the framework thread after the store had listed the pull, and
+    /// the uploader (looking four times a second) could send it without one; past the site's 3 MB the site makes none of its
+    /// own, so a long pull was stored with no summary at all.
+    /// </summary>
+    public event Action<RecordingInfo, string>? SummaryForUpload;
+
     /// <summary>A pull began (on the framework thread, as every event here).</summary>
     public event Action? PullStarted;
 
@@ -822,8 +831,8 @@ public sealed unsafe class FightRecorder : IDisposable
                     return;
                 }
                 var recording = b.Finish(t, how);
-                // Summed up before it's saved: once the store lists it the uploader may take it (it looks four times a second),
-                // and until the summary reaches it (below) the upload would go without one.
+                // Summed up before it's saved, and handed to the uploader before the store lists it (SummaryForUpload): once
+                // listed the uploader may take it (it looks four times a second), and it would go without one.
                 string? summary = null;
                 try
                 {
@@ -835,7 +844,17 @@ public sealed unsafe class FightRecorder : IDisposable
                 {
                     Services.Log.Warning(ex, "Raid Codex couldn't sum the pull up");
                 }
-                var info = store.Save(recording);
+                var info = store.Save(recording, summary == null ? null : kept =>
+                {
+                    try
+                    {
+                        SummaryForUpload?.Invoke(kept, summary);
+                    }
+                    catch (Exception ex)
+                    {
+                        Services.Log.Warning(ex, "Raid Codex couldn't hand the pull's summary to its upload");
+                    }
+                });
                 if (disposed) return;
                 Services.Framework.RunOnFrameworkThread(() => Guarded(() =>
                 {
