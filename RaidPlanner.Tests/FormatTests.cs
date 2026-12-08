@@ -361,7 +361,7 @@ public class SummaryAdditionTests
     public void Boss_hp_phases_and_stats_of_the_sample()
     {
         var r = RecordingTests.SampleBuilder(true, out var phase);
-        var s = PullSummary.Build(r, phase, isDot: id => id == 1871);
+        var s = PullSummary.Build(r, phase, isDot: id => id is 1871 or 1201);
         // The boss lost 10,000 a second for 60 s: 40 % left.
         Assert.Equal(40.0, s["boss_hp"]!.GetValue<double>(), 2);
         Assert.Equal(new[] { 0, 50 }, s["phases"]!.AsArray().Select(x => x!.GetValue<int>()));
@@ -379,11 +379,16 @@ public class SummaryAdditionTests
         Assert.Equal(0, mt["vuln"]!.GetValue<int>());
         Assert.Equal(0, mt["dd"]!.GetValue<int>());
         var whm = slots[2];
-        // Cure II: 25,000 with 20,000 missing.
-        Assert.Equal(20_000, whm["heal"]!.GetValue<long>());
-        Assert.Equal(5_000, whm["over"]!.GetValue<long>());
-        // Dia's hit and its ticks, the one that named no one shared to the only Dia on the boss.
-        Assert.Equal(4_000 + 9 * 2_500, whm["dmg"]!.GetValue<long>());
+        // Cure II: 25,000 with 20,000 missing; under Thrill, 20,000 at 110,000 of 122,400 and Regen's 1,500 at 121,000 (the
+        // max HP then, not the party list's 102,000); the Cure II on another alliance's player not at all.
+        Assert.Equal(20_000 + 12_400 + 1_400, whm["heal"]!.GetValue<long>());
+        Assert.Equal(5_000 + 7_600 + 100, whm["over"]!.GetValue<long>());
+        // Dia's hit and its ticks, the one that named no one shared to the only Dia on the boss; at 35 the game's one tick for
+        // Dia and the BRD's Stormbite, 5,000 by their weights (85 and 25): 3,863 and 1,136, the 1 left over the first's.
+        Assert.Equal(4_000 + 9 * 2_500 + 3_864, whm["dmg"]!.GetValue<long>());
+        Assert.Equal(6_000 + 1_136, slots[6]["dmg"]!.GetValue<long>());
+        // The WAR's lifesteal: 9,000 at 95,000 of 102,000.
+        Assert.Equal((7_000L, 2_000L), (slots[1]["heal"]!.GetValue<long>(), slots[1]["over"]!.GetValue<long>()));
         Assert.Equal(18_000, slots[5]["dmg"]!.GetValue<long>());
         var blm = slots[7];
         Assert.Equal(55_000, blm["dmg"]!.GetValue<long>());

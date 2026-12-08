@@ -115,6 +115,10 @@ public class RecordingTests
         [9005] = new ActionInfo("Fire IV", 2, 25, 5, "", 2.8f, 2, 2.5f, 58),
         [9006] = new ActionInfo("Battle Litany", 2, 0, 30, "", 0, 4, 120, 19),
         [9007] = new ActionInfo("Meteor", 2, 25, 8, "", 4.5f, 9, 0),
+        // The parity round's (the summary's totals and the site's must agree on the awkward cases): the WAR's weaponskill that
+        // heals them back, and the BRD's DoT.
+        [9008] = new ActionInfo("Storm's Path", 1, 3, 0, "", 0, 3, 2.5f, 58),
+        [9009] = new ActionInfo("Stormbite", 1, 25, 0, "", 0, 3, 2.5f, 58),
         [7538] = new ActionInfo("Interject", 1, 3, 0, "", 0, 4, 30, 44),
         [7533] = new ActionInfo("Provoke", 1, 25, 0, "", 0, 4, 30, 43),
         [125] = new ActionInfo("Raise", 1, 30, 0, "", 8, 2, 2.5f, 58),
@@ -141,6 +145,9 @@ public class RecordingTests
         [148] = new StatusInfo("Raise", 210402, 1),
         // As the Status sheet has it: Weakness can't be cleansed (CanDispel False).
         [43] = new StatusInfo("Weakness", 215009, 2),
+        // The parity round's: the BRD's DoT, the WHM's HoT.
+        [1201] = new StatusInfo("Stormbite", 212617, 2, true),
+        [158] = new StatusInfo("Regen", 212626, 1),
     };
 
     /// <summary>What's what in the sample (interrupts, raises…), by its names, as the game side finds them on the English sheets.</summary>
@@ -161,7 +168,11 @@ public class RecordingTests
     /// their Provoke, the BRD for a moment, the MT again after the phase), what the party used (GCDs, the oGCDs, a
     /// potion, the limit break, H1's raise on H2 and Asylum on the ground), H2 raised at 57.5 (the Raise status from
     /// H1) with Weakness, the enmity list, MP and barriers, the gauge, head signs, the uses before the pull and the
-    /// countdown, the raidwide's and the buster's barriers and places, a hit's bonus %, the statuses' categories.
+    /// countdown, the raidwide's and the buster's barriers and places, a hit's bonus %, the statuses' categories. Since 0.11.8
+    /// (the parity round) also the awkward cases the summary's totals and the site's must agree on (<see cref="ContractTests"/>):
+    /// the game's one DoT tick shared between two of the party's DoTs (the BRD's Stormbite beside Dia), the WAR's lifesteal (healing,
+    /// not a heal cast), a heal and a HoT on the WAR under Thrill of Battle (overheal against the max HP then: <c>fx.m</c>,
+    /// <c>tick.m</c>) and a heal on another alliance's player (not counted); and it's a wipe (R2's death the wipe's, H2's not).
     /// </summary>
     public static Recording Sample(bool partyPositions = true) => SampleBuilder(partyPositions, out _);
 
@@ -301,6 +312,21 @@ public class RecordingTests
         b.PartyUsed(38.5, 8, 9007);
         b.CombatFx(38.5, 9007, 8, boss, 2_400_000, (int)FxKind.Damage | (int)FxFlags.LimitBreak, -1);
         b.CombatFx(12, 9006, 5, 1, 0, (int)FxKind.Status, -1);
+        // The awkward cases the summary's totals and the site's must agree on (the parity round: ContractTests, the site's
+        // recordingContract.spec.ts). The BRD's Stormbite on the boss at 34, beside the WHM's Dia, and at 35 the game's one tick
+        // for all the DoTs on it (no status, naming the BRD): shared between the two by their weights.
+        b.CombatFx(34, 9009, 7, boss, 6_000, (int)FxKind.Damage, -1);
+        b.CombatFx(34, 9009, 7, boss, 0, (int)FxKind.Status, -1);
+        b.CombatTick(35, boss, 7, 0, 5_000, false);
+        // The WAR's Storm's Path heals them 9,000 at 95,000 of 102,000 (lifesteal: 7,000 healing, 2,000 over; not a heal cast).
+        b.CombatFx(38, 9008, 2, boss, 14_000, (int)FxKind.Damage, -1);
+        b.CombatFx(38, 9008, 2, 2, 9_000, (int)FxKind.Heal | (int)FxFlags.Self, 95_000);
+        // Thrill of Battle (+20%: 122,400): the WHM's Cure II for 20,000 at 110,000 is 12,400 healing, 7,600 over (all of it over
+        // against the party list's 102,000), and Regen's tick for 1,500 at 121,000 is 1,400 healing, 100 over.
+        b.CombatFx(42, 9002, 3, 2, 20_000, (int)FxKind.Heal, 110_000, 0, 122_400);
+        b.CombatTick(43, 2, 3, 158, 1_500, true, 121_000, 122_400);
+        // A Cure II on another alliance's player (not in the recording: 0), as an older plugin kept it: not the party's healing.
+        b.CombatFx(44, 9002, 3, 0, 8_000, (int)FxKind.Heal, 50_000);
         b.Tethers(50, new[] { (boss, 2, 84u) });
         b.Tethers(55, Array.Empty<(int, int, uint)>());
         b.MapEffect(44, 0x10, 0x00020001);
@@ -348,6 +374,9 @@ public class RecordingTests
             b.StatusesOf(boss);
             if (t >= 6.1 && t < 36.1 && !b.StatusKnown(t, boss, 1871, 13, 0, (float)(30 - (t - 6.1))))
                 b.StatusGained(t, boss, 1871, 13, StatusFrom.Party, 3, 0, (float)(30 - (t - 6.1)), 9003);
+            // The BRD's Stormbite from 34 (45 s).
+            if (t >= 34 && !b.StatusKnown(t, boss, 1201, 17, 0, (float)(45 - (t - 34))))
+                b.StatusGained(t, boss, 1201, 17, StatusFrom.Party, 7, 0, (float)(45 - (t - 34)), 9009);
             b.EndStatuses(t);
             b.Targetable(t, boss, t < 41 || t >= 50);
             b.EndTargets(t);
