@@ -162,17 +162,11 @@ public sealed class CombatParser
     public uint MemberOf(uint actor, uint owner) => IsParty(actor) ? actor : owner != 0 && IsParty(owner) ? owner : 0;
 
     /// <summary>
-    /// Does the game side need to read this target's HP and whether it's an enemy: a party member's
-    /// (hits and heals on them), or anyone the action heals (overheal; a heal on an enemy isn't the party's healing).
+    /// Does the game side need to read this target's HP: a party member's (hits and heals on them). A heal on anyone else
+    /// isn't the party's healing (it isn't kept since 0.11.6), so its HP isn't read (since 0.11.8). The caster's, for a heal
+    /// back on them, is <see cref="WantsCaster"/>.
     /// </summary>
-    public bool WantsTarget(uint target, ReadOnlySpan<RawEffect> effects)
-    {
-        if (IsParty(target)) return true;
-        foreach (var e in effects)
-            if (e.Type == Effects.Heal && (e.Param4 & 0x80) == 0)
-                return true;
-        return false;
-    }
+    public bool WantsTarget(uint target) => IsParty(target);
 
     /// <summary>Does the game side need the caster's HP (a heal that lands on the caster: lifesteal)?</summary>
     public static bool WantsCaster(ReadOnlySpan<RawEffect> effects)
@@ -243,15 +237,6 @@ public sealed class CombatParser
             if (!dotsSeen.Contains(key) && (dotsRead.Contains(key.On) || t - when.Last > DotMemory))
                 dotsGone.Add(key);
         foreach (var key in dotsGone) dots.Remove(key);
-    }
-
-    /// <summary>Is a party member's DoT on someone now (as the game's lists last said)? With <paramref name="status"/> 0, any of theirs.</summary>
-    public bool DotOn(uint on, uint member, uint status = 0)
-    {
-        foreach (var key in dots.Keys)
-            if (key.On == on && key.Member == member && (status == 0 || key.Status == status))
-                return true;
-        return false;
     }
 
     /// <summary>An action went off (actions, type 1; a party member's item, type 2, is only a use).</summary>

@@ -286,9 +286,10 @@ public class CombatParserTests
         Assert.Equal(0, PartyEffect.Over(10_000, -1, 100_000));
         Assert.Equal(0, PartyEffect.Over(10_000, 50_000, 100_000));
         Assert.Equal(10_000, PartyEffect.Over(10_000, 100_000, 100_000));
-        Assert.True(p.WantsTarget(Tank, Array.Empty<RawEffect>()));
-        Assert.True(p.WantsTarget(Outsider, new[] { E(4, value: 1) }));
-        Assert.False(p.WantsTarget(Boss, new[] { E(3, value: 1) }));
+        Assert.True(p.WantsTarget(Tank));
+        // A heal on someone outside the party isn't kept (0.11.6), so their HP isn't read either; nor an enemy's.
+        Assert.False(p.WantsTarget(Outsider));
+        Assert.False(p.WantsTarget(Boss));
     }
 
     [Fact]
@@ -470,7 +471,9 @@ public class CombatParserTests
         Statuses(p, 161, (Boss, 1193, Tank), (Tank, 1871, Healer));
         p.Tick(161.5, Boss, 0, false, 600, 0, 0, -1, -1);
         Assert.Empty(heard.Ticks[4].Shares);
-        Assert.False(p.DotOn(Tank, Healer));
+        // (The one on the tank isn't kept either: the healer's HoT ticking on them without its status isn't named after it.)
+        p.Tick(161.6, Tank, 0, true, 500, Healer, 0, 90_000, 100_000);
+        Assert.Equal(0u, heard.Ticks[5].Shares.Single().Status);
     }
 
     [Fact]
@@ -744,6 +747,8 @@ public class MeterSessionTests
         Assert.Equal(10_000, h.MaxHeal);
         var abilities = s.Abilities(s.Current!.Id, h.PartyId, MeterTab.Healing);
         Assert.Equal(2, abilities.Count);
+        // The biggest heal is what landed, as on the site: the tick restored 1,000 of its 2,000.
+        Assert.Equal(1_000, abilities.Single(a => a.IsTick).Max);
         var tick = abilities.Single(a => a.IsTick);
         Assert.Null(tick.CritRate);
         Assert.Equal(1_000, tick.Amount);
@@ -772,7 +777,7 @@ public class MeterSessionTests
         Hit(p, 11, Dps, 30_000, 4238);
         s.Frame(12, Party(), true);
         var after = s.Current!;
-        Assert.Contains(after.Rows, r => r.IsLimitBreak && r.MaxHeal > 60_000);
+        Assert.Contains(after.Rows, r => r.IsLimitBreak && r.MaxHeal == 50_000);
         Assert.Equal(after.Rows.Single(r => r.Slot == "H1").MaxHeal, after.Party.MaxHeal);
     }
 
@@ -897,6 +902,24 @@ public class MeterSessionTests
         // Called a wipe a moment later: then at the last death.
         t.Said(Outcome.Wipe);
         Assert.Equal(3.5, t.Current!.Duration, 6);
+    }
+
+    [Fact]
+    public void A_late_wipe_makes_the_events_deaths_the_wipes()
+    {
+        // Ended out of combat, its events read; called a wipe a moment later: the death's line says it was the wipe's.
+        var t = New(out var q);
+        t.Frame(0, Party(), true);
+        Hit(q, 1, Dps, 1000);
+        t.Frame(4.5, Party(tank: 0), true);
+        t.Frame(5, Party(tank: 0, combat: false), false);
+        t.Frame(9.5, Party(tank: 0, combat: false), false);
+        var id = t.Current!.Id;
+        var before = t.Events(id).Single(e => e.Kind == MeterEventKind.Death);
+        Assert.DoesNotContain("(the wipe)", before.Text);
+        t.Said(Outcome.Wipe);
+        var after = t.Events(id).Single(e => e.Kind == MeterEventKind.Death);
+        Assert.EndsWith("(the wipe)", after.Text);
     }
 
     [Fact]

@@ -290,7 +290,7 @@ public class AlignmentTests
         });
 
         // One of the party's actions on one target (a pet's with its owner): the HP read only on the party, as the game side reads
-        // it, and whether the target is hostile with it (GameHooks.ReadTarget: so never for an enemy the party only puts a status on).
+        // it (CombatParser.WantsTarget), so whether a target is hostile is never read here (GameHooks.ReadTarget).
         void PartyAction(double t, uint caster, uint action, uint target, params RawEffect[] effects) => When(t, () =>
         {
             var batch = new EffectBatch();
@@ -301,7 +301,6 @@ public class AlignmentTests
             var onParty = who is >= 1 and <= 8;
             batch.Hp[k] = onParty ? Hp(who, t - 0.01) : -1;
             batch.MaxHp[k] = onParty ? MaxHp[who] : -1;
-            batch.Hostile[k] = !onParty && parser.WantsTarget(target, batch.EffectsOf(k));
             parser.Action(batch);
         });
 

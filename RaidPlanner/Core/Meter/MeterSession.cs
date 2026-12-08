@@ -791,6 +791,45 @@ public sealed class MeterSession : IMeterSource, ICombatSink
         public required double T;
         public required uint Action;
         public readonly List<HitPart> Parts = new(8);
+
+        // What it was (a buster, shared, a raid-wide, or none) and on how many, worked out for these parts and this party's size:
+        // again only when a part is added or the party changes (0.11.8: it was worked out for every member each time it was read).
+        private int kindParts = -1;
+        private int kindParty = -1;
+        private BigHitKind? kind;
+        private int targets;
+
+        /// <summary>The kind of hit it was (<see cref="GuardRules.Classify"/>) by each one's part of their max HP, and how many it hit.</summary>
+        public (BigHitKind? Kind, int Targets) Kind(int party)
+        {
+            if (kindParts == Parts.Count && kindParty == party) return (kind, targets);
+            var n = 0;
+            double biggest = 0, sum = 0;
+            for (var i = 0; i < Parts.Count; i++)
+            {
+                // Each one hit once (a hit that came in two effects is one): their parts together, against their max HP.
+                var who = Parts[i].Who;
+                var seen = false;
+                for (var j = 0; j < i && !seen; j++) seen = Parts[j].Who == who;
+                if (seen) continue;
+                long amount = 0, maxHp = 0;
+                for (var j = i; j < Parts.Count; j++)
+                {
+                    if (Parts[j].Who != who) continue;
+                    amount += Parts[j].Amount;
+                    maxHp = Math.Max(maxHp, Parts[j].MaxHp);
+                }
+                var share = (double)amount / Math.Max(1, maxHp);
+                n++;
+                sum += share;
+                biggest = Math.Max(biggest, share);
+            }
+            kind = n == 0 ? null : GuardRules.Classify(n, party, biggest, sum / n);
+            targets = n;
+            kindParts = Parts.Count;
+            kindParty = party;
+            return (kind, targets);
+        }
     }
 
     /// <summary>A member's part of a big hit: the game's amount, what barriers soaked of it (an estimate), their max HP, what was up for them then.</summary>
@@ -869,7 +908,12 @@ public sealed class MeterSession : IMeterSource, ICombatSink
 
         public bool Stale(double now) => IsLive && now - snapshotAt >= RefreshEvery;
 
-        public void Changed() => snapshotAt = double.NegativeInfinity;
+        /// <summary>Something read off the encounter changed (it ended, or a late outcome made deaths the wipe's): its view and events are made again.</summary>
+        public void Changed()
+        {
+            snapshotAt = double.NegativeInfinity;
+            eventList = null;
+        }
 
         public Member Add(PartyState p, string slot)
         {
@@ -1212,33 +1256,40 @@ public sealed class MeterSession : IMeterSource, ICombatSink
             var party = Math.Max(1, Members.Count);
             foreach (var g in hitGroups)
             {
-                // Each member's part (a hit that came in two effects is one), and the action's whole.
-                var mine = g.Parts.Where(p => p.Who == m).ToList();
-                if (mine.Count == 0) continue;
-                var targets = 0;
-                double biggest = 0, sum = 0;
-                foreach (var who in g.Parts.Select(p => p.Who).Distinct())
+                // Each member's part (a hit that came in two effects is one), and the action's whole (worked out once: HitGroup.Kind).
+                long amount = 0, absorbed = 0;
+                var hit = false;
+                foreach (var p in g.Parts)
                 {
-                    var theirs = g.Parts.Where(p => p.Who == who).ToList();
-                    var share = (double)theirs.Sum(p => p.Amount) / Math.Max(1, theirs.Max(p => p.MaxHp));
-                    targets++;
-                    sum += share;
-                    biggest = Math.Max(biggest, share);
+                    if (p.Who != m) continue;
+                    hit = true;
+                    amount += p.Amount;
+                    absorbed += p.Absorbed;
                 }
-                if (GuardRules.Classify(targets, party, biggest, sum / targets) is not { } kind) continue;
-                var amount = mine.Sum(p => p.Amount);
-                var absorbed = mine.Sum(p => p.Absorbed);
+                if (!hit) continue;
+                var (what, targets) = g.Kind(party);
+                if (what is not { } kind) continue;
                 var up = new List<MitigationUp>();
-                foreach (var w in mine.SelectMany(p => p.Up))
+                foreach (var p in g.Parts)
                 {
-                    var name = s.statusName(w.Status);
-                    if (up.Exists(u => u.Name == name)) continue;
-                    var by = w.Source == 0 ? null : Of(w.Source);
-                    up.Add(new MitigationUp(name, w.Kind, w.Source == m.Entity, by?.Tag ?? string.Empty, by?.Name ?? string.Empty));
+                    if (p.Who != m) continue;
+                    foreach (var w in p.Up)
+                    {
+                        var name = s.statusName(w.Status);
+                        if (up.Exists(u => u.Name == name)) continue;
+                        var by = w.Source == 0 ? null : Of(w.Source);
+                        up.Add(new MitigationUp(name, w.Kind, w.Source == m.Entity, by?.Tag ?? string.Empty, by?.Name ?? string.Empty));
+                    }
                 }
                 if (absorbed > 0 && !up.Exists(u => u.Kind == MitigationKind.Shield)) up.Add(new MitigationUp("Barrier", MitigationKind.Shield, false, string.Empty));
                 var at = g.T - Start;
-                var died = Deaths.Any(d => d.Who == m && d.T >= at - 0.05 && d.T - at <= DiedAfterHit);
+                var died = false;
+                foreach (var d in Deaths)
+                    if (d.Who == m && d.T >= at - 0.05 && d.T - at <= DiedAfterHit)
+                    {
+                        died = true;
+                        break;
+                    }
                 var verdict = GuardRules.Verdict(up.Count, up.Exists(u => u.Kind == MitigationKind.Invulnerable), died);
                 if (kind != BigHitKind.Raidwide)
                 {
@@ -1252,7 +1303,7 @@ public sealed class MeterSession : IMeterSource, ICombatSink
             return new MeterProtection(m.Id, m.Absorbed, absorbedBy, m.SelfHealing, selfBy, m.GcdHeals, m.OgcdHeals, m.Held, m.Covered, hits, busters, bare);
         }
 
-        /// <summary>The events as the window reads them (made again when there are more, or a death became the wipe's).</summary>
+        /// <summary>The events as the window reads them (made again when there are more, or the encounter <see cref="Changed"/>: a death became the wipe's).</summary>
         public IReadOnlyList<MeterEvent> EventList(MeterSession s)
         {
             var stamp = happened * 2 + (IsLive ? 0 : 1);

@@ -498,6 +498,27 @@ public class SummaryAdditionTests
             Assert.Equal(Math.Round(row.CritRate, 3, MidpointRounding.AwayFromZero), slots[i]!["crit"]!.GetValue<double>());
         }
     }
+
+    [Fact]
+    public void A_hot_on_someone_outside_the_party_isnt_kept()
+    {
+        // The WHM's Regen ticking on the PLD and on an NPC ally the recording knows: only the PLD's is a tick row (0.11.8: the
+        // ally's was kept, though nothing counts it since 0.11.6). A DoT on the boss from no one named still is.
+        var parser = CombatParserTests.Parser(out _);
+        var b = new RecordingBuilder(new DutyInfo("X", 1, 1), 1, DateTimeOffset.Now, true, "0", _ => null);
+        b.SetParty(new[] { new Partier(1, "PLD", 1, 100_000), new Partier(2, "WHM", 4, 100_000) });
+        b.Actor(900, "Boss", 5, 1);
+        var ally = b.Actor(77, "Ally", 0.5f, 2);
+        parser.Add(new RecordingSink(() => b, () => 0));
+        parser.Tick(1, 1, 158, true, 1_500, 2, 0, 90_000, 100_000);
+        parser.Tick(2, 77, 158, true, 1_500, 2, 0, 9_000, 10_000);
+        parser.Tick(3, 900, 0, false, 2_000, 0, 0, -1, -1);
+        var ticks = b.Finish(10, Outcome.Ended).Combat!.Ticks;
+        Assert.Single(ticks, t => t.Heal);
+        Assert.Equal(b.Who(1), ticks.Single(t => t.Heal).On);
+        Assert.DoesNotContain(ticks, t => t.On == ally);
+        Assert.Contains(ticks, t => !t.Heal && t.On == b.Who(900));
+    }
 }
 
 /// <summary>The combat block's tick rows: the HP before each, written as <c>h</c> and read back, and a file from before it without one.</summary>

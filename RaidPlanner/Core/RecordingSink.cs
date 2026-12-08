@@ -5,8 +5,9 @@ namespace RaidPlanner.Core;
 
 /// <summary>
 /// The combat parser's findings into a pull's combat block, by the recording's numbers (times from the
-/// pull's start): the party's effects, their casts finishing, and ticks (on the party; the party's; and
-/// on an enemy in the recording from no one the game named; another player's on an enemy isn't kept),
+/// pull's start): the party's effects, their casts finishing, and ticks (on the party; the party's DoTs; and
+/// on an enemy in the recording from no one the game named; another player's on an enemy, and a HoT on anyone outside
+/// the party, aren't kept),
 /// each tick with the HP before it that the game side read (a HoT's target's, a party member's; −1
 /// otherwise; since 0.11.6 a heal's and a HoT's with the max HP read beside it). The game side (<c>Game/FightRecorder</c>) registers it with the parser while a pull is
 /// recorded, next to the meter's session; game-free, so the tests feed it as the game does. Since 0.4.0
@@ -55,6 +56,9 @@ public sealed class RecordingSink : ICombatSink
     public void Tick(in TickEvent e, ReadOnlySpan<TickShare> shares)
     {
         if (builder() is not { } b) return;
+        // A HoT on someone outside the party (another alliance's player, an NPC ally) isn't the party's healing, so isn't
+        // counted anywhere since 0.11.6: since 0.11.8 it isn't kept either.
+        if (e.Heal && !e.TargetParty) return;
         var on = b.Who(e.Target);
         if (on == 0) return;
         int src;

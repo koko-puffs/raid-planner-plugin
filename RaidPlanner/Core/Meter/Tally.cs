@@ -9,7 +9,7 @@ namespace RaidPlanner.Core.Meter;
 /// </summary>
 public readonly record struct AbilityKey(uint Id, bool Tick, bool Pet, bool IsStatus);
 
-/// <summary>An ability's totals: the amount (healing: what it restored), overheal, hits, crits, direct hits, the biggest.</summary>
+/// <summary>An ability's totals: the amount (healing: what it restored), overheal, hits, crits, direct hits, the biggest (healing: that landed).</summary>
 public sealed class AbilityTotal
 {
     public long Amount;
@@ -46,6 +46,7 @@ public sealed class MemberTotals
     public long Overheal;
     public int Heals;
     public int HealCrits;
+    /// <summary>Their biggest heal, by what it restored (its overheal left out).</summary>
     public long MaxHeal;
     public long Taken;
     public long MaxTaken;
@@ -167,8 +168,9 @@ public sealed class Tally
                 line.Crits++;
             }
         }
-        if (amount > line.Max) line.Max = amount;
-        if (amount > m.MaxHeal) m.MaxHeal = amount;
+        // The biggest heal is the biggest that landed (0.11.8: it was the heal's whole amount, overheal and all), as the site has it.
+        if (landed > line.Max) line.Max = landed;
+        if (landed > m.MaxHeal) m.MaxHeal = landed;
         // The healers' limit break has no row on the Healing tab (nor on the site, which leaves it out): its healing
         // isn't the party's, so the party's line is the sum of the rows shown and the shares add up to 100.
         if (m == LimitBreak) return;

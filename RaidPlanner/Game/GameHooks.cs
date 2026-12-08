@@ -330,7 +330,7 @@ public sealed unsafe class GameHooks : IDisposable
                         into[j] = new RawEffect(e.Type, e.Param0, e.Param1, e.Param2, e.Param3, e.Param4, e.Value);
                     }
                 }
-                if (concerns && parser.WantsTarget(targetIds[i], into)) ReadTarget(k, targetIds[i]);
+                if (concerns && parser.WantsTarget(targetIds[i])) ReadTarget(k, targetIds[i]);
                 if (concerns && !wantsCaster) wantsCaster = CombatParser.WantsCaster(into);
             }
             if (wantsCaster)
@@ -502,7 +502,8 @@ public sealed unsafe class GameHooks : IDisposable
         if (!parser.Listening) return;
         if (source == InvalidId) source = 0;
         long hp = -1, max = -1;
-        if (heal || parser.IsParty(target))
+        // A tick on the party (a HoT's overheal, a bleed's HP): a HoT on anyone else isn't the party's healing, nor kept (0.11.8).
+        if (parser.IsParty(target))
         {
             var bc = Look(target);
             if (bc != null)
