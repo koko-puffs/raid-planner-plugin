@@ -516,6 +516,26 @@ Since 0.7.4 (the mechanics sweep; still version 1, every key optional):
 combat table whose columns aren't all arrays of the same length, are left out; an optional column not
 as long as its table reads as its default; a value that isn't a number reads as 0; a delta below 0 as 0.
 
+**The contract with the site** (since 0.11.8, tests only). Two tests span this repository and the site's, through one file
+kept in each: `RaidPlanner.Tests/Contract/recording.contract.json` here, a copy of the site's
+`src/features/raid-codex/model/__fixtures__/recording.contract.json`, the same text (`ContractTests.ContractSha256` and the
+site's `recordingContract.spec.ts` check its SHA-256; neither repository's checks can see the other, so a change goes into
+both by hand). Its `fields` are every key of the file by path (an event's by its kind, `events[cast].t`; a list's items,
+`party[].id`; a map's values, `actions.*.name`): its type, `required` (every one of its kind has it), `since` (the plugin),
+`"by": "worker"` (the logs' Worker adds it: `party[].char`, `gears`, `merged`, `compacted`; never written here) and `"sample":
+false` (the sample can't have it: `duty.field`, `thinned`, a status's `re`, a death's `byStatus`, a raise's `lb`, a marker's
+`tgt`, a ground-aimed cast's `tx`/`tz`, `cdg2`). `ContractTests` checks the sample's file (`RecordingTests.Sample`) has only those
+keys, of those types, the required ones everywhere and every one but the marked, and a thinned pull and a field zone's
+only those; the site checks its reader keeps exactly those. `sample` is the sample's file's SHA-256 and length, so the site's
+`sample.raidrec.json` is this file to the byte; `totals` the summary's numbers for it (`PullSummary.Build`: each spot's
+damage, healing on the party, overheal, damage taken, crit and direct hit rates, active time and deaths; the limit break,
+`len`, `boss_hp`, `phases`), which the site's `pullStats` must give too. The sample has the awkward cases for it: the game's
+one DoT tick shared between the WHM's Dia and the BRD's Stormbite (by their weights), the WAR's Storm's Path healing them
+(lifesteal), a Cure II and a Regen tick on the WAR under Thrill of Battle (`fx.m`, `tick.m`: overheal against 122,400, not the
+party list's 102,000), a Cure II on another alliance's player (an older plugin's file: not counted), and the wipe. When the
+sample, the file or the summary changes, `RP_FIXTURE_OUT=<the site's fixture> RP_CONTRACT_OUT=<the site's contract> dotnet
+test` writes both; copy the contract here too and set its new SHA-256 on both sides.
+
 ## Stalls (`Game/Stalls.cs`; since 0.7.6)
 
 The plugin's own time on the game's thread is watched, always (it costs a timestamp or two a frame). The
