@@ -199,7 +199,9 @@ public sealed unsafe class PartyCooldowns : ICombatSink, IDisposable
         this.myLevel = myLevel;
         party.Clear();
         // What a window calls each without a name: their job, "WAR 2" for the second of it in the party list's order (never their spot).
-        var tags = PartyNames.Labels(partiers.Select(p => ((string?)null, (string?)p.Job)).ToList(), jobsOnly: true);
+        var jobs = new List<(string? Name, string? Job)>(partiers.Count);
+        foreach (var p in partiers) jobs.Add((null, p.Job));
+        var tags = PartyNames.Labels(jobs, jobsOnly: true);
         var tagOf = new Dictionary<ulong, string>(partiers.Count);
         for (var i = 0; i < partiers.Count; i++) tagOf[partiers[i].Key] = tags[i];
         foreach (var (who, slot) in Roles.Assign(partiers))

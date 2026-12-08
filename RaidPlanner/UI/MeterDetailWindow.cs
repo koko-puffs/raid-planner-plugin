@@ -786,10 +786,20 @@ public sealed class MeterDetailWindow : Window
     /// and hits, their total), then a 30px row an ability, biggest first (a DoT's ticks tagged, est. when
     /// shared), a slim bar each to the biggest; the rest summed as "9 more".
     /// </summary>
+    /// <summary>A player's row in the fight (never the limit break's), or null: a plain loop, it being asked each frame (WindowRulesTests).</summary>
+    private static MeterRow? RowOf(MeterEncounter e, int? partyId)
+    {
+        var rows = e.Rows;
+        for (var i = 0; i < rows.Count; i++)
+            if (rows[i].PartyId == partyId && !rows[i].IsLimitBreak)
+                return rows[i];
+        return null;
+    }
+
     private void DrawAbilities(ImDrawListPtr dl, IMeterSource m, MeterEncounter e, Vector2 at, float w, float h)
     {
         Panel(dl, at, w, h);
-        var row = e.Rows.FirstOrDefault(r => r.PartyId == player && !r.IsLimitBreak);
+        var row = RowOf(e, player);
         if (row == null) return;
         var abilities = m.Abilities(e.Id, row.PartyId, tab);
         var x = at.X + S(8) + S(10);
@@ -1009,7 +1019,7 @@ public sealed class MeterDetailWindow : Window
     private void DrawHealer(ImDrawListPtr dl, IMeterSource m, MeterEncounter e, Vector2 at, float w, float h)
     {
         Panel(dl, at, w, h);
-        var row = e.Rows.FirstOrDefault(r => r.PartyId == player && !r.IsLimitBreak);
+        var row = RowOf(e, player);
         if (row == null) return;
         var abilities = m.Abilities(e.Id, row.PartyId, MeterTab.Healing);
         var prot = m.Protection(e.Id, row.PartyId);
@@ -1112,7 +1122,7 @@ public sealed class MeterDetailWindow : Window
     private void DrawGuard(ImDrawListPtr dl, IMeterSource m, MeterEncounter e, Vector2 at, float w, float h)
     {
         Panel(dl, at, w, h);
-        var row = e.Rows.FirstOrDefault(r => r.PartyId == player && !r.IsLimitBreak);
+        var row = RowOf(e, player);
         if (row == null) return;
         var prot = m.Protection(e.Id, row.PartyId);
         var view = GuardOf(row, prot);
@@ -1376,7 +1386,7 @@ public sealed class MeterDetailWindow : Window
             x += S(15) + S(10);
             if (ev.Slot.Length > 0)
             {
-                var who = e.Rows.FirstOrDefault(r => r.PartyId == ev.PartyId && !r.IsLimitBreak);
+                var who = RowOf(e, ev.PartyId);
                 Badge(dl, new Vector2(x + S(9), min.Y + rowH / 2), 18, who?.Job, who?.Role ?? Format.RoleOfSlot(ev.Slot), false);
                 x += S(18) + S(8);
             }
@@ -1395,6 +1405,33 @@ public sealed class MeterDetailWindow : Window
     // ---------------------------------------------------------------------------------------------
     // Deaths and the recap.
 
+    /// <summary>The fight's deaths in time order (ties as the fight lists them), in a list kept between frames (WindowRulesTests): an insertion sort, there being few.</summary>
+    private List<DeathEntry> DeathsByTime(IReadOnlyList<DeathEntry> deaths)
+    {
+        var all = deathsByTime;
+        all.Clear();
+        for (var i = 0; i < deaths.Count; i++)
+        {
+            var d = deaths[i];
+            var k = all.Count;
+            // CompareTo, as OrderBy has it (a NaN first); only past a later one, so ties keep their order.
+            while (k > 0 && all[k - 1].At.CompareTo(d.At) > 0) k--;
+            all.Insert(k, d);
+        }
+        return all;
+    }
+
+    private readonly List<DeathEntry> deathsByTime = new();
+
+    /// <summary>The first death that wasn't part of the wipe, or null.</summary>
+    private static DeathEntry? FirstOwn(List<DeathEntry> all)
+    {
+        for (var i = 0; i < all.Count; i++)
+            if (!all[i].PartOfWipe)
+                return all[i];
+        return null;
+    }
+
     /// <summary>Where a death is in the fight's own list (the index the small meter opens a recap by).</summary>
     private static int IndexIn(IReadOnlyList<DeathEntry> all, DeathEntry d)
     {
@@ -1410,8 +1447,8 @@ public sealed class MeterDetailWindow : Window
     private void DrawDeaths(ImDrawListPtr dl, MeterEncounter e, Vector2 at, float w, float h, Vector2 recapAt, float recapW)
     {
         Panel(dl, at, w, h);
-        var all = e.Deaths.OrderBy(d => d.At).ToList();
-        if (death == null || death >= e.Deaths.Count) death = all.Count > 0 ? IndexIn(e.Deaths, all.FirstOrDefault(d => !d.PartOfWipe) ?? all[0]) : null;
+        var all = DeathsByTime(e.Deaths);
+        if (death == null || death >= e.Deaths.Count) death = all.Count > 0 ? IndexIn(e.Deaths, FirstOwn(all) ?? all[0]) : null;
         // A scrolling list (since 0.11.6), as the Hits and Events lists: before, the deaths past the panel's foot weren't drawn
         // and couldn't be picked (a wipe's last ones, after an early death), with nothing saying so.
         var listH = h - S(12);
@@ -1475,7 +1512,7 @@ public sealed class MeterDetailWindow : Window
             if (!Rc) RowGround(dl, plateMin, plateMax, hovered && !picked);
             Picked(dl, $"##dd-ret{index}", plateMin, plateMax, picked, hovered);
             var x = min.X + S(12);
-            var dr = e.Rows.FirstOrDefault(r => r.PartyId == d.PartyId && !r.IsLimitBreak);
+            var dr = RowOf(e, d.PartyId);
             Badge(dl, new Vector2(x + S(10), y + rowH / 2), 20, dr?.Job, dr?.Role, false);
             x += S(20) + S(10);
             var name = MeterText.Called(d, config.MeterJobsOnly, dr);
@@ -1502,7 +1539,7 @@ public sealed class MeterDetailWindow : Window
         var x = at.X + S(18);
         var inner = w - S(36);
         var y = at.Y + S(14);
-        var dr = e.Rows.FirstOrDefault(r => r.PartyId == d.PartyId && !r.IsLimitBreak);
+        var dr = RowOf(e, d.PartyId);
         Badge(dl, new Vector2(x + S(13), y + S(18)), 26, dr?.Job, dr?.Role, false);
         var tx = x + S(26) + S(12);
         var who = MeterText.Called(d, config.MeterJobsOnly, dr);
