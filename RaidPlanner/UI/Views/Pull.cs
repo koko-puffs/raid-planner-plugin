@@ -24,6 +24,7 @@ public sealed partial class MainWindow
 
     private volatile PullState? pullView;
 
+    /// <summary>Reads the pull once it's opened (once a file: a read that failed is tried again only by its Try again).</summary>
     private void LoadPull(RecordingInfo info)
     {
         if (pullView?.File == info.File) return;
@@ -42,7 +43,8 @@ public sealed partial class MainWindow
             catch (Exception ex)
             {
                 Services.Log.Warning(ex, "Raid Codex couldn't read a pull");
-                if (pullView?.File == file) pullView = new PullState(file, null, "Its file couldn't be read. Delete it, or look in the recordings folder.");
+                if (pullView?.File == file)
+                    pullView = new PullState(file, null, "Its file couldn't be read: another program may have it open. Try again; Settings opens the recordings folder it's in.");
             }
         });
     }
@@ -226,7 +228,8 @@ public sealed partial class MainWindow
             // An empty state is never a dead end (the site's StatePanel): each has its next step.
             if (state?.Problem is { } problem)
             {
-                if (EmptyBlock(BossMood.Awake, "Couldn't read this pull", problem, "Open the recordings folder", Icon.Folder)) Dalamud.Utility.Util.OpenLink(store.Folder);
+                // Read again (0.11.8): the state stays this pull's while it's open, so only this starts another read.
+                if (EmptyBlock(BossMood.Awake, "Couldn't read this pull", problem, "Try again", Icon.RefreshCw)) pullView = null;
             }
             else if (view == null) EmptyBlock(null, "Reading it", null);
             else if (EmptyBlock(BossMood.Asleep, "Nothing went off", "No mechanics were seen in this pull.", "All pulls", Icon.ChevronLeft)) screen = Screen.Pulls;
