@@ -107,8 +107,14 @@ public sealed class RecordingStore
 
     public string Folder { get; }
 
-    /// <summary>How many pulls are kept (Settings).</summary>
+    /// <summary>How many pulls are kept (Settings: <see cref="KeepOf"/>). Lowered, nothing goes until the next pull is kept.</summary>
     public int Keep { get; set; } = 20;
+
+    /// <summary>Settings' Keep the last: from 5 to 100, by fives.</summary>
+    public const int KeepFewest = 5, KeepMost = 100;
+
+    /// <summary>A Keep the last from the settings, in their range (the one rule for the stepper and the plugin's start).</summary>
+    public static int KeepOf(int setting) => Math.Clamp(setting, KeepFewest, KeepMost);
 
     /// <summary>Bumped on every change, so the window knows to read the list again.</summary>
     public int Version { get; private set; }
@@ -394,19 +400,6 @@ public sealed class RecordingStore
         foreach (var x in snapshot)
             if (string.Equals(x.File, file, StringComparison.OrdinalIgnoreCase)) return x;
         return null;
-    }
-
-    /// <summary>Sets how many are kept, letting the oldest go now if there are more.</summary>
-    public void SetKeep(int keep)
-    {
-        lock (gate)
-        {
-            Keep = Math.Clamp(keep, 1, 200);
-            if (items.Count <= Keep) return;
-            Prune();
-            Changed();
-        }
-        Persist();
     }
 
     /// <summary>Under <see cref="gate"/>: the list as it is now, handed out, and a change to write.</summary>

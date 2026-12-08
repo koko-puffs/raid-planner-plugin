@@ -110,12 +110,13 @@ public sealed partial class MainWindow
                 break;
             case SettingId.Keep:
             {
-                var delta = StepperRow(i, "##keep", n, l, config.Keep.ToString(System.Globalization.CultureInfo.InvariantCulture), config.Keep > 5, config.Keep < 100,
+                var delta = StepperRow(i, "##keep", n, l, config.Keep.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    config.Keep > RecordingStore.KeepFewest, config.Keep < RecordingStore.KeepMost,
                     "Pulls are kept in the plugin's folder until there are more than this; then, as each new one is kept, the oldest already on the site goes first, and only then the "
                     + "oldest that isn't. Pulls still waiting to be uploaded are held (up to 200) until they've gone. Lowering it deletes nothing now.", sub: sub);
                 if (delta != 0)
                 {
-                    config.Keep = Math.Clamp(config.Keep + delta * 5, 5, 100);
+                    config.Keep = RecordingStore.KeepOf(config.Keep + delta * 5);
                     config.Save();
                     // Nothing is deleted on a click: the next pull kept lets the extra ones go.
                     store.Keep = config.Keep;

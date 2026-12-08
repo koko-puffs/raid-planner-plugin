@@ -556,6 +556,15 @@ public class StoreTests : IDisposable
     }
 
     [Fact]
+    public void Keep_the_last_is_from_5_to_100()
+    {
+        // One range for Settings' stepper and the plugin's start (0.11.8: a dead SetKeep had another, 1 to 200).
+        Assert.Equal(5, RecordingStore.KeepOf(1));
+        Assert.Equal(20, RecordingStore.KeepOf(20));
+        Assert.Equal(100, RecordingStore.KeepOf(200));
+    }
+
+    [Fact]
     public void Keeps_only_the_newest()
     {
         var store = new RecordingStore(folder) { Keep = 2 };

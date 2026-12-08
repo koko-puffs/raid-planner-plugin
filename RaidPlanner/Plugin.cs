@@ -104,7 +104,7 @@ public sealed class Plugin : IDalamudPlugin
         try
         {
             var version = typeof(Plugin).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
-            store = new RecordingStore(Path.Combine(Services.PluginInterface.GetPluginConfigDirectory(), "recordings")) { Keep = Math.Clamp(config.Keep, 5, 100) };
+            store = new RecordingStore(Path.Combine(Services.PluginInterface.GetPluginConfigDirectory(), "recordings")) { Keep = RecordingStore.KeepOf(config.Keep) };
             // The list is read off the framework thread (it may read files when its index is missing).
             _ = Task.Run(() =>
             {
